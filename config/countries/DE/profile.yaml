@@ -1,0 +1,33 @@
+# Country profile for routes with `country: DE`. config/*.yaml describe Great Britain; this file says what changes
+# for Germany. Anything not named here keeps the GB default (tcs/config.py: load_settings).
+label: Germany
+
+# Mobile networks and their German network codes (replaces config/networks.yaml for German routes).
+networks: networks.yaml
+
+# Stations: the positions in the route file (lat/lon per station). OpenStreetMap's German stations carry DB's own
+# codes, not `ref:crs`, so the GB station search does not apply.
+stations: route_file
+
+# Coverage: each network's OpenCellID sites give a distance-based estimate (as in the US), and the Bundesnetzagentur's
+# Mobilfunk-Monitoring (which technology each network covers in each 100 m cell) sets the band it may move in.
+coverage_prior: opencellid_sites
+bnetza_prior: true
+
+terrain:
+  source: copernicus_glo30       # OS Terrain 50 is GB-only
+  lidar: {enabled: false}        # the GB LiDAR services do not cover Germany
+
+simulation:
+  cellular:
+    national_calibration: null   # config/calibration.yaml is fitted to Network Rail's measurement trains (GB)
+    measured_corrections: null   # config/route_corrections.parquet: GB scanner-train corrections
+    learned_adjustment: null     # config/learned_adjustment.parquet: learned from GB scanner trains along GB routes
+  confidence:
+    bnetza_prior: 0.55           # the operators' own coverage returns to the regulator, as GB's Ofcom prior (+0.10 with cells)
+    site_prior: 0.40             # cell-site-distance estimate alone, uncalibrated
+  presets:
+    edge_rail_fleet_connect:
+      fitted_networks: [telekom, vodafone, o2]   # three EDGE Rail antennas, one on each German network
+  train:
+    edge_rail_networks: [telekom, vodafone, o2]
