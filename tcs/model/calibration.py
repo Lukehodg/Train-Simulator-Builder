@@ -130,6 +130,7 @@ def describe(settings: Settings, interim: Path) -> dict | None:
     if not doc or not doc.get("calibration"):
         return None
     v = doc.get("validation") or {}
+    cap = doc.get("capacity") or {}
     cal = doc["calibration"]
     return {"scope": "national", "source": doc.get("source"), "fit_period": doc.get("fit_period"), "test_period": doc.get("test_period"),
             "fitted_on": doc.get("fitted_on"), "routes": len(doc.get("routes") or []), "points": doc.get("points"),
@@ -140,7 +141,9 @@ def describe(settings: Settings, interim: Path) -> dict | None:
             "held_out_routes": v.get("held_out_routes"),
             "route": (v.get("routes") or {}).get(settings.route_id),      # None: no measurements along this route
             "current_check": _check_for(doc.get("current_check"), settings.route_id),
-            "five_g": _five_g_for(doc.get("five_g"), settings.route_id)}
+            "five_g": _five_g_for(doc.get("five_g"), settings.route_id),
+            # `tcs train`: each network's capacity and the throughput curve, fitted to measured throughput
+            "throughput": {k: cap.get(k) for k in ("curve_exponent", "device", "fitted_on", "points", "validation")} if cap else None}
 
 
 def _check_for(c: dict | None, rid: str) -> dict | None:

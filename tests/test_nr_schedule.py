@@ -115,7 +115,7 @@ def test_apply_sets_the_train_and_falls_back_without_credentials(tmp_path, monke
 def test_every_gb_route_asks_for_a_network_rail_train():
     from tcs.config import list_routes
 
-    gb = [r for r in list_routes() if r["country"] != "US"]
+    gb = [r for r in list_routes() if r["country"] == "GB"]
     assert len(gb) >= 18
     for r in gb:
         s = load_settings(offline=True, route_id=r["id"])

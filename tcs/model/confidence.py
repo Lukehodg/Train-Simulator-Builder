@@ -20,6 +20,9 @@ def cellular_confidence(settings: Settings, obs: pd.DataFrame, measured_sample_i
     conf = np.where(ofcom & has_cells, c["ofcom_prior_with_cells"], conf)
     if c.get("fcc_prior") is not None:         # the US operators' FCC filings: published predictions, like Ofcom's
         conf = np.where((obs["_prior_source"].astype(str) == "fcc_bdc").values, np.where(has_cells, c["fcc_prior"] + 0.10, c["fcc_prior"]), conf)
+    if c.get("bnetza_prior") is not None:      # Germany: the networks' coverage returns to the Bundesnetzagentur, like Ofcom's
+        bn = (obs["_prior_source"].astype(str) == "bnetza_mobilfunk").values
+        conf = np.where(bn, np.where(has_cells, c["bnetza_prior"] + 0.10, c["bnetza_prior"]), conf)
     if c.get("site_prior") is not None:        # prior from cell-site distance (the US): a prediction with infrastructure support
         sites = (obs["_prior_source"].astype(str) == "opencellid_sites").values
         conf = np.where(sites, c["site_prior"], conf)

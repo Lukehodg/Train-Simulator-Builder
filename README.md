@@ -119,7 +119,8 @@ routes, and the publish workflow's live-Ofcom check applies to GB routes only. T
 by side, one job each, and adds them to the site with the GB routes. Building all of them takes about 2,500 runner
 minutes, so bundles built on main are kept in the `us-bundles` release and a publish rebuilds only the US routes whose
 route file or US settings changed, or whose bundle is six months old (the "rebuild_us" input rebuilds them all). Add another country by adding
-`config/countries/<CC>/profile.yaml` (and its networks file) and route files with that `country`.
+`config/countries/<CC>/profile.yaml` (and its networks file) and route files with that `country`. Train a country on
+its own measurements with `tcs train` (docs/validation.md).
 
 ## Evidence pack (`tcs report`)
 

@@ -857,7 +857,10 @@ class _Report:
                                          "OpenStreetMap track was not available for this build, so tunnel and cutting positions are approximate.")
         sites_prior = "opencellid_sites" in (m.get("coverage_sources") or [])
         fcc = "fcc_bdc" in (m.get("coverage_sources") or [])
-        coverage = {"live": "the operator's coverage filing with the FCC (National Broadband Map), in-vehicle coverage scoring above "
+        bnetza = "bnetza_mobilfunk" in (m.get("coverage_sources") or [])
+        coverage = {"live": "the network's coverage as reported to the Bundesnetzagentur (Mobilfunk-Monitoring: 2G, 4G and 5G per 100 m "
+                            "cell), graded within that by the distance to its nearest OpenCellID sites (not yet calibrated)" if bnetza else
+                            "the operator's coverage filing with the FCC (National Broadband Map), in-vehicle coverage scoring above "
                             "stationary-only" if fcc else "an estimate of each network's coverage from how far the track is from its nearest OpenCellID sites "
                             "(not an operator prediction, and not yet calibrated)" if sites_prior else "the operator's predicted coverage (Ofcom)",
                     "partly stand-in": "the operator's predicted coverage (Ofcom) where it was available and a neutral stand-in elsewhere",

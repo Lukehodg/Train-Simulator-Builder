@@ -21,7 +21,8 @@ def test_us_profile_replaces_gb_inputs():
     assert s.country == "US" and not s.is_gb
     assert [op["id"] for op in s.operators] == ["att", "verizon", "tmobile"]
     assert s.terrain["source"] == "copernicus_glo30" and s.terrain["lidar"]["source"] == "usgs_3dep"
-    assert s.sim["cellular"]["national_calibration"] is None and s.sim["cellular"]["measured_corrections"] is None
+    assert s.sim["cellular"]["national_calibration"] == "config/countries/US/calibration.yaml"   # its own, from `tcs train`, never GB's
+    assert s.sim["cellular"]["measured_corrections"] is None
     assert s.sim["presets"]["edge_rail_fleet_connect"]["fitted_networks"] == ["att", "verizon", "tmobile"]
     assert s.sim["presets"]["edge_rail_fleet_connect"]["policy"] == "PACKET_BONDING"      # the rest of the preset is kept
     assert s.networks["fitted_masts"]["file"] is None

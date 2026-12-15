@@ -1,15 +1,16 @@
 """Coverage prior per (sample, operator), with provenance.
 
 GB: Ofcom API -> Connected Nations -> synthetic. Countries whose profile sets `coverage_prior: opencellid_sites` (the
-US): the operators' FCC National Broadband Map filings (sources/fcc_bdc.py, with FCC_BDC_USERNAME / FCC_BDC_TOKEN) ->
-distance to each network's OpenCellID sites (sources/cell_prior.py) -> synthetic."""
+US, DE): the operators' FCC National Broadband Map filings (US, sources/fcc_bdc.py, with FCC_BDC_USERNAME /
+FCC_BDC_TOKEN), or the Bundesnetzagentur's Mobilfunk-Monitoring bounding the site estimate (DE, sources/bnetza_coverage.py)
+-> distance to each network's OpenCellID sites (sources/cell_prior.py) -> synthetic."""
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
 from ..config import Settings
-from ..sources import cell_prior, fcc_bdc, synthetic
+from ..sources import bnetza_coverage, cell_prior, fcc_bdc, synthetic
 from ..sources.base import SourceUnavailable, console
 from ..sources.ofcom_coverage import corridor_postcodes, fetch_connected_nations, fetch_ofcom_api
 from .sample_route import RouteBundle, urban_from_point_density
@@ -90,6 +91,16 @@ def _site_prior(settings: Settings, bundle: RouteBundle, cells: pd.DataFrame | N
             console.log(f"coverage prior from the FCC National Broadband Map: {fcc['provider_id'].nunique()} of {len(settings.operators)} networks")
         except SourceUnavailable as exc:
             console.log(f"[yellow]FCC BDC: {exc}")
+    if settings.country_profile.get("bnetza_prior") and not settings.offline:
+        # Germany: which technology each network covers, from the regulator's monitoring, bounds the site-distance estimate.
+        try:
+            bn = bnetza_coverage.bnetza_prior(settings, samples, settings.paths()["raw"], site=prior)
+            keep = prior[~prior["provider_id"].isin(set(bn["provider_id"]))] if prior is not None and len(prior) else None
+            prior = pd.concat([bn] + ([keep] if keep is not None and len(keep) else []), ignore_index=True)
+            console.log(f"coverage prior from the Bundesnetzagentur's Mobilfunk-Monitoring: {bn['provider_id'].nunique()} of "
+                        f"{len(settings.operators)} networks")
+        except SourceUnavailable as exc:
+            console.log(f"[yellow]BNetzA Mobilfunk-Monitoring: {exc}")
     if prior is None or prior.empty:
         console.log("[yellow]coverage prior: synthetic stand-in (flagged, confidence capped)")
         prior = synthetic.synthetic_prior(samples, settings.operators)

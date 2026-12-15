@@ -1,0 +1,89 @@
+# ICE Frankfurt (Main) Hbf -> Köln Hbf over the Cologne–Rhine/Main high-speed line (DB line 2690).
+# Track, tunnels and station positions: DLM250 (c) GeoBasis-DE / BKG (2026), dl-de/by-2-0 (https://www.govdata.de/dl-de/by-2-0),
+# routed between the stations over the DLM250 rail lines; tunnel names and portals from its tunnel objects.
+# Station codes are short labels for this route, not official DS100 codes.
+route:
+  id: krm_ffh_khb
+  name: "Cologne–Rhine/Main high-speed line"
+  country: DE
+  operator: DB Fernverkehr
+  direction: northbound
+  origin_crs: FFH
+  destination_crs: KHB
+  geometry:
+    source: file
+    file: config/countries/DE/geometry/krm_ffh_khb.geojson
+  stations:
+  - {crs: FFH, name: "Frankfurt (Main) Hbf", lat: 50.10566, lon: 8.66113, stop: true, trainshed: true}
+  - {crs: FFL, name: "Frankfurt (Main) Flughafen Fernbahnhof", lat: 50.05397, lon: 8.56941, stop: true, trainshed: true}
+  - {crs: LMS, name: "Limburg Süd", lat: 50.38235, lon: 8.09617, stop: false, trainshed: false}
+  - {crs: MTB, name: "Montabaur", lat: 50.44334, lon: 7.82482, stop: false, trainshed: false}
+  - {crs: SIB, name: "Siegburg/Bonn", lat: 50.79339, lon: 7.20214, stop: true, trainshed: false}
+  - {crs: KMD, name: "Köln Messe/Deutz", lat: 50.94092, lon: 6.97739, stop: false, trainshed: false}
+  - {crs: KHB, name: "Köln Hbf", lat: 50.94378, lon: 6.95682, stop: true, trainshed: true}
+  # Tunnels by portal (DLM250). The Mobilfunk-Monitoring maps are outdoor coverage only; in-tunnel coverage is from
+  # Telekom: "Auf den ICE-Strecken sind inzwischen alle Tunnel mit dem magenta Netz versorgt" (16.05.2023), the three
+  # networks share tunnel builds "in aller Regel" (one operator's build carries the others), and this line's 1,015 m
+  # Lange Issel tunnel is named as equipped (05.12.2022). So every tunnel here is taken to have it, for all three
+  # networks; for Vodafone and O2 that rests on the "as a rule" sharing, not on a statement for this line.
+  das_tunnels: ["km:0-181"]
+  tunnels:
+  - {name: "Tunnel at km 7.6", from: [50.05791, 8.61758], to: [50.05522, 8.61440]}   # km 7.64-8.01, 376 m
+  - {name: "Tunnel Frankfurter Kreuz, Kurve Sportfeld", from: [50.05434, 8.61106], to: [50.05486, 8.59414]}   # km 8.27-9.49, 1213 m
+  - {name: "Tunnel Frankfurter Kreuz", from: [50.05486, 8.59414], to: [50.05514, 8.58330]}   # km 9.49-10.26, 777 m
+  - {name: "Tunnel Kelsterbacher Spange", from: [50.05128, 8.55532], to: [50.04679, 8.53884]}   # km 12.33-13.61, 1285 m
+  - {name: "Tunnel at km 26.5", from: [50.06288, 8.38447], to: [50.06626, 8.38144]}   # km 26.46-26.90, 434 m
+  - {name: "Breckenheim-Tunnel", from: [50.07305, 8.37330], to: [50.08145, 8.36292]}   # km 27.86-29.07, 1214 m
+  - {name: "Schulwald-Tunnel", from: [50.09411, 8.35677], to: [50.13142, 8.33399]}   # km 30.55-35.08, 4527 m
+  - {name: "Hellenberg-Tunnel", from: [50.14529, 8.31734], to: [50.14833, 8.31258]}   # km 37.03-37.51, 479 m
+  - {name: "Niedernhausener Tunnel", from: [50.16359, 8.29425], to: [50.18303, 8.27148]}   # km 39.66-42.38, 2716 m
+  - {name: "Idsteiner Tunnel", from: [50.20090, 8.25648], to: [50.21873, 8.25277]}   # km 44.63-46.65, 2014 m
+  - {name: "Wörsdorfer-Tunnel", from: [50.24008, 8.24716], to: [50.24702, 8.24285]}   # km 49.08-49.91, 832 m
+  - {name: "Hessenweiler Tunnel", from: [50.27302, 8.24303], to: [50.27947, 8.24385]}   # km 52.84-53.56, 721 m
+  - {name: "Limburger Tunnel", from: [50.39249, 8.08500], to: [50.40155, 8.05666]}   # km 71.51-73.86, 2348 m
+  - {name: "Elzer Berg-Tunnel", from: [50.40999, 7.98477], to: [50.41392, 7.96969]}   # km 79.13-80.30, 1166 m
+  - {name: "Tunnel Lange Issel", from: [50.41512, 7.94727], to: [50.41607, 7.92550]}   # km 81.90-83.45, 1550 m
+  - {name: "Eichen-Diekenscheid-Tunnel", from: [50.41637, 7.92212], to: [50.41678, 7.91829]}   # km 83.69-83.96, 276 m
+  - {name: "Eichheide-Tunnel", from: [50.41893, 7.90778], to: [50.42787, 7.88933]}   # km 84.75-86.41, 1655 m
+  - {name: "Dickheck-Tunnel", from: [50.43065, 7.88525], to: [50.43384, 7.88056]}   # km 86.83-87.32, 487 m
+  - {name: "Wahnscheid-Tunnel", from: [50.43479, 7.87890], to: [50.43871, 7.87121]}   # km 87.48-88.17, 698 m
+  - {name: "Himmelberg-Tunnel", from: [50.43933, 7.86966], to: [50.44320, 7.83672]}   # km 88.30-90.72, 2413 m
+  - {name: "Dernbacher Tunnel", from: [50.44379, 7.79998], to: [50.46342, 7.76182]}   # km 93.34-96.89, 3557 m
+  - {name: "Tunnel at km 99.0", from: [50.48149, 7.75167], to: [50.48436, 7.74738]}   # km 99.04-99.48, 441 m
+  - {name: "Oberhaider Wald-Tunnel", from: [50.49533, 7.72956], to: [50.50323, 7.71746]}   # km 101.24-102.47, 1228 m
+  - {name: "Deesener Tunnel", from: [50.51126, 7.70284], to: [50.51379, 7.69819]}   # km 103.84-104.27, 433 m
+  - {name: "Tunnel at km 118.6", from: [50.56260, 7.52486], to: [50.56394, 7.52208]}   # km 118.61-118.85, 246 m
+  - {name: "Fernthal-Tunnel", from: [50.59425, 7.44394], to: [50.60682, 7.43097]}   # km 125.44-127.12, 1675 m
+  - {name: "Ammerich-Tunnel", from: [50.60739, 7.43019], to: [50.61207, 7.42222]}   # km 127.20-127.97, 767 m
+  - {name: "Günterscheid-Tunnel", from: [50.62557, 7.38343], to: [50.63066, 7.36950]}   # km 131.11-132.24, 1137 m
+  - {name: "Kreuzungsbauwerk Windhagen", from: [50.63441, 7.35719], to: [50.63605, 7.35189]}   # km 133.21-133.63, 417 m
+  - {name: "Rottbitze-Tunnel", from: [50.64588, 7.33206], to: [50.65357, 7.32363]}   # km 135.41-136.46, 1053 m
+  - {name: "Kluse-Tunnel", from: [50.66434, 7.31160], to: [50.66606, 7.30845]}   # km 137.93-138.23, 294 m
+  - {name: "Aegidienberg-Tunnel", from: [50.66703, 7.30637], to: [50.67297, 7.29116]}   # km 138.41-139.67, 1263 m
+  - {name: "Tunnel at km 140.2", from: [50.67520, 7.28448], to: [50.67637, 7.28195]}   # km 140.20-140.43, 221 m
+  - {name: "Ittenbach-Tunnel", from: [50.67814, 7.27873], to: [50.68591, 7.27109]}   # km 140.73-141.75, 1023 m
+  - {name: "Tunnel at km 141.9", from: [50.68726, 7.26983], to: [50.68893, 7.26825]}   # km 141.92-142.14, 217 m
+  - {name: "Siegauen-Tunnel", from: [50.76264, 7.22403], to: [50.78377, 7.21569]}   # km 151.19-153.62, 2433 m
+  timetable:
+    # Illustrative calls in the pattern of the hourly ICE via the airport and Siegburg/Bonn (about 75 minutes);
+    # no German timetable feed is read yet.
+    source: yaml
+    departure: "09:20"
+    calls:
+      FFH: "09:20"
+      FFL: "09:33"
+      SIB: "10:17"
+      KHB: "10:35"
+    dwell_s: 120
+  line_speed_kph:
+    # Approximate: 300 km/h on the new line, lower through the Frankfurt and Köln approaches and Siegburg.
+    default: 300
+    restrictions:
+      - {from_km: 0,   to_km: 3,   kph: 60}
+      - {from_km: 3,   to_km: 11,  kph: 120}
+      - {from_km: 11,  to_km: 16,  kph: 160}
+      - {from_km: 150, to_km: 158, kph: 200}
+      - {from_km: 158, to_km: 173, kph: 160}
+      - {from_km: 173, to_km: 181, kph: 60}
+  accel_mps2: 0.5
+  decel_mps2: 0.7

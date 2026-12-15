@@ -1,0 +1,69 @@
+# German mobile networks (replaces config/networks.yaml for routes with `country: DE`; see profile.yaml).
+# The three national networks. 1&1 (262-23) runs its own network too, but with few sites of its own; its customers
+# mostly roam on Vodafone, so it is not modelled. `bnetza_id` names the network in the Bundesnetzagentur's
+# Mobilfunk-Monitoring map services (sources/bnetza_coverage.py).
+
+cellular:
+  operators:
+    - id: telekom
+      bnetza_id: DT
+      name: Telekom
+      mcc: 262
+      mnc: [1]
+      plmn: [262-01, 262-06]
+      aliases: [Deutsche Telekom, Telekom Deutschland, T-Mobile, D1]
+      capacity_prior_mbps: {4G: 110, 5G: 280, blend: 170}    # p50 usable throughput at excellent signal, rooftop antenna (assumption)
+    - id: vodafone
+      bnetza_id: VF
+      name: Vodafone
+      mcc: 262
+      mnc: [2]
+      plmn: [262-02, 262-04, 262-09]
+      aliases: [Vodafone Deutschland, Vodafone DE, D2]
+      capacity_prior_mbps: {4G: 95, 5G: 240, blend: 150}
+    - id: o2
+      bnetza_id: TF
+      name: O2
+      mcc: 262
+      mnc: [3]
+      plmn: [262-03, 262-05, 262-07, 262-08, 262-11, 262-77]       # Telefónica Germany, ex-E-Plus codes included
+      aliases: [O2 Germany, Telefónica, Telefonica, Telefónica Germany, E-Plus]
+      capacity_prior_mbps: {4G: 85, 5G: 230, blend: 140}
+
+opencellid:
+  # Bulk download per MCC (CSV.gz, OPENCELLID_TOKEN), cached in data/raw/shared.
+  bulk_url: "https://opencellid.org/ocid/downloads?token={token}&type=mcc&file={mcc}.csv.gz"
+  area_url: "https://opencellid.org/cell/getInArea?key={token}&BBOX={bbox}&format=json"
+  radios: [LTE, NR, UMTS, GSM]
+  min_samples: 2
+  candidate_radius_m: 10000
+  candidates_per_sample: 5
+  attribution: "OpenCellID (CC BY-SA 4.0) - community contributed; a missing cell does not mean no service."
+
+# The site-distance estimate (sources/cell_prior.py): score by distance to the nearest site of the network, as
+# [distance_km, score] knots. Germany's sites are closer together than the US's, so the score falls faster with
+# distance. Here it only places a sample within the band the Bundesnetzagentur's coverage allows (bnetza, below).
+# Assumptions until German measurements calibrate them.
+site_prior:
+  knots: [[0.0, 0.86], [0.5, 0.82], [1.5, 0.72], [3.0, 0.58], [6.0, 0.40], [10.0, 0.22], [15.0, 0.08]]
+  nr_lift: 0.04
+  nr_radius_km: 2.0
+  density_radius_km: 3.0
+  density_lift_per_site: 0.01
+  density_lift_max: 0.06
+
+# The Bundesnetzagentur's Mobilfunk-Monitoring (sources/bnetza_coverage.py): per network, 100 m grid cells the network
+# says it covers outdoors with 2G, 4G or 5G (at least about 2 Mbit/s at the cell edge, 5 Mbit/s above 3 GHz). It is
+# read from the public map's tiles. Each sample's prior is the site-distance estimate held inside the band of the best
+# technology there, or the band's default where no site is known. Bands are assumptions until measurements calibrate them.
+bnetza:
+  service: "https://tiles-eu1.arcgis.com/TJm8oSvOdJUQvQT5/arcgis/rest/services"
+  layer: "{network}_Tech{tech}"          # e.g. DT_Tech4G
+  level: 6                               # about 20 m a pixel; the grid is 100 m
+  covered_alpha: 96                      # a pixel at least this opaque is a covered cell (edges are blended)
+  bands: {"5G": [0.50, 0.90], "4G": [0.45, 0.85], "2G": [0.10, 0.30], "none": [0.02, 0.12]}
+  defaults: {"5G": 0.74, "4G": 0.66, "2G": 0.22, "none": 0.06}
+  attribution: "Mobilfunk-Monitoring © Bundesnetzagentur (data as of the end of June 2026)"
+
+fitted_masts:
+  file: null                     # masts placed from Network Rail's Global View logs: GB only

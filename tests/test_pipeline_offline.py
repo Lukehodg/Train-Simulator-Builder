@@ -346,13 +346,14 @@ def test_calibration_applies_only_to_calibrated_provider_and_sections(pipeline):
 
 @pytest.mark.parametrize("route_id", [r["id"] for r in list_routes()])
 def test_offline_geometry_for_every_route(route_id):
-    """`tcs run --offline --route <id>` must build a sensible synthetic geometry for every catalogue route."""
+    """`tcs run --offline --route <id>` must build a sensible geometry for every catalogue route: synthetic, or the
+    route's own track file where it ships one (that needs no network)."""
     from tcs.sources import synthetic
 
     s = load_settings(offline=True, route_id=route_id)
     s.route["sample_spacing_m"] = 1000
     b = build_route(s)
-    assert b.geometry_source == "synthetic"
+    assert b.geometry_source == ("file" if s.route["geometry"].get("source") == "file" else "synthetic")
     assert not b.warnings, b.warnings                                  # includes "station order ... not monotonic"
     st = b.stations
     assert list(st["crs"]) == [x["crs"] for x in s.route["stations"]]

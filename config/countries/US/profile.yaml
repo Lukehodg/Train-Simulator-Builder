@@ -37,7 +37,7 @@ terrain:
 
 simulation:
   cellular:
-    national_calibration: null   # config/calibration.yaml is fitted to Network Rail's measurement trains (GB)
+    national_calibration: config/countries/US/calibration.yaml   # this country's own, from `tcs train` (GB's is fitted to Network Rail's trains); none until trained
     measured_corrections: null   # config/route_corrections.parquet: GB scanner-train corrections
     learned_adjustment: null     # config/learned_adjustment.parquet: learned from GB scanner trains along GB routes
   confidence:

@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from shapely.geometry import Point
 
-from ..config import Settings
+from ..config import ROOT, Settings
 from ..geo import Projector, local_crs, sample_line, substring_between
 from ..sources import synthetic
 from ..sources.base import SourceUnavailable, console
@@ -38,6 +38,12 @@ def _station_proximity_urban(samples: pd.DataFrame, stations: pd.DataFrame) -> n
     return urban
 
 
+def route_file_path(name: str) -> Path:
+    """A route's track file: as given, or relative to the repository (config/geometry/... in a route file)."""
+    p = Path(name)
+    return p if p.is_absolute() or p.exists() else ROOT / p
+
+
 def build_route(settings: Settings) -> RouteBundle:
     rcfg = settings.route
     raw_dir = settings.paths()["raw"]
@@ -49,6 +55,18 @@ def build_route(settings: Settings) -> RouteBundle:
 
     if gsrc in ("osm", "file") and not settings.offline and settings.country_profile.get("stations") == "ntad_amtrak":
         geom = _us_route(settings, gsrc, crs_codes, raw_dir, warnings)
+    elif gsrc in ("osm", "file") and settings.country_profile.get("stations") == "route_file":
+        # stations placed from the route file's own lat/lon (Germany: OSM's stations there carry DB codes, not ref:crs)
+        st = pd.DataFrame([{"crs": s["crs"], "name": s["name"], "lat": float(s["lat"]), "lon": float(s["lon"])} for s in stations_cfg])
+        try:
+            if gsrc == "file":
+                geom = load_route_file(route_file_path(rcfg["geometry"]["file"]), crs_codes, st)
+            elif not settings.offline:
+                geom = fetch_route(crs_codes, rcfg["country"], raw_dir, corridor_m=8000, overpass_url=settings.key("OVERPASS_URL"),
+                                   timeout=int(rcfg.get("geometry", {}).get("overpass_timeout_s", 180)), stations=st)
+        except SourceUnavailable as exc:
+            warnings.append(f"route source '{gsrc}' unavailable ({exc}); using synthetic geometry")
+            console.log(f"[yellow]{warnings[-1]}")
     elif gsrc in ("osm", "file") and not settings.offline:
         try:
             if gsrc == "osm":
@@ -56,7 +74,7 @@ def build_route(settings: Settings) -> RouteBundle:
                                    timeout=int(rcfg.get("geometry", {}).get("overpass_timeout_s", 180)))
             else:
                 st = fetch_stations(crs_codes, rcfg["country"], raw_dir, overpass_url=settings.key("OVERPASS_URL"), offline=False, timeout=120)
-                geom = load_route_file(Path(rcfg["geometry"]["file"]), crs_codes, st)
+                geom = load_route_file(route_file_path(rcfg["geometry"]["file"]), crs_codes, st)
         except SourceUnavailable as exc:
             warnings.append(f"route source '{gsrc}' unavailable ({exc}); using synthetic geometry")
             console.log(f"[yellow]{warnings[-1]}")
@@ -190,7 +208,7 @@ def _us_route(settings: Settings, gsrc: str, crs_codes: list[str], raw_dir: Path
             console.log(f"[yellow]GTFS shape unavailable ({exc}); searching for the track around the station chain")
     try:
         if gsrc == "file":
-            return load_route_file(Path(rcfg["geometry"]["file"]), crs_codes, st)
+            return load_route_file(route_file_path(rcfg["geometry"]["file"]), crs_codes, st)
         return fetch_route(crs_codes, rcfg["country"], raw_dir, corridor_m=8000, overpass_url=settings.key("OVERPASS_URL"),
                            timeout=int(rcfg.get("geometry", {}).get("overpass_timeout_s", 180)), stations=st, guide=guide)
     except SourceUnavailable as exc:

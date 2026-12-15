@@ -114,8 +114,9 @@ def kpis(rc: pd.DataFrame, samples: pd.DataFrame, spacing_m: float) -> dict:
 LIVE_COVERAGE_MIN = 0.9       # a route's coverage counts as live when at least this share of it comes from a live prior source
 # Live coverage prior sources, by prefix: Ofcom (API or Connected Nations) in GB; the FCC filings in the US, and the
 # OpenCellID site-distance estimate
-# where a country profile uses it (the US), which is live data but not an operator prediction.
-LIVE_PRIOR_PREFIXES = ("ofcom", "fcc_bdc", "opencellid_sites")
+# where a country profile uses it (the US), which is live data but not an operator prediction; in Germany the
+# Bundesnetzagentur's Mobilfunk-Monitoring.
+LIVE_PRIOR_PREFIXES = ("ofcom", "fcc_bdc", "opencellid_sites", "bnetza")
 
 
 def live_coverage_share(meta: dict) -> float:
@@ -616,7 +617,9 @@ def write_xlsx(path: Path, ev, samples: pd.DataFrame, rc: pd.DataFrame, obs: pd.
 def _coverage_row(meta: dict) -> tuple[str, str, str]:
     share = live_coverage_share(meta)
     srcs = meta.get("coverage_sources", [])
-    if "fcc_bdc" in srcs:
+    if "bnetza_mobilfunk" in srcs:
+        what = "Networks' coverage reported to the Bundesnetzagentur (Mobilfunk-Monitoring, 2G/4G/5G per 100 m cell), graded by distance to OpenCellID sites"
+    elif "fcc_bdc" in srcs:
         what = "Operators' coverage filings, FCC National Broadband Map (in-vehicle and stationary)" + (
             "; distance to OpenCellID sites for networks without them" if "opencellid_sites" in srcs else "")
     elif "opencellid_sites" in srcs:

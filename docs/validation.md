@@ -25,6 +25,64 @@ by preset and can be overridden with an explicit mapping.
 
 Report validation by section, never as one global score.
 
+## Training on your own measurements (`tcs train`)
+
+```
+tcs train drive_log.csv --country DE --device handset            # every built route in Germany
+tcs train a.csv b.parquet --routes tpe_lds_man --device rooftop --dry-run
+```
+
+Trains the simulator on any measurement file that has a position and, per network, signal (RSRP), throughput (Mbps)
+or both, from any country. Columns are found by name, in English or German (`lat` / `Breitengrad`, `operator` /
+`Netzbetreiber`, `download` / `Datenrate`), with separate date and time columns joined and kbit/s or Gbit/s taken
+from the column's name. A network is matched by name, or by MCC/MNC where no name matches. Yellow Train and
+Global View logs are recognised from their headers. Where a guess is wrong, `--columns my_columns.yaml` names the
+columns:
+
+```yaml
+timestamp: Zeitstempel
+latitude: GPS_Lat
+longitude: GPS_Lon
+provider: SIM
+rsrp_dbm: LTE_RSRP
+throughput_mbps: DL_Rate
+throughput_unit: kbps
+```
+
+`--device` says what took the measurements, because a phone inside the carriage sees about 18 dB less than a roof
+antenna. It takes `handset`, `rooftop`, `edge_rail` or any vehicle profile. Training uses the measurements within
+50 m of the track on built routes with OSM or file geometry:
+
+1. **Hold some data back.** If the file's dates span two or more days, the later days (about the last 40 % of the
+   measurements) are kept for the test; `--split <date>` sets the day. Otherwise every third 5 km of track is kept
+   back (`--split blocks`). The steps below do not see this part until the test.
+2. **Signal, from RSRP.** Fit each network's offset. With 2,000+ points, also fit the rail terms (cuttings, tunnel
+   portals) as `calibrate-national` does. A signal calibration the country already has is kept unless you pass
+   `--replace-signal`.
+3. **Throughput, from Mbps.** Fit the throughput curve's exponent (how fast speed falls with signal) and each
+   network's capacity at full signal. Capacity is fitted per radio where there are 30+ points, otherwise as one
+   factor per network (20+ points). The fit uses median ratios, so a few dead spots or speed-test peaks don't pull it.
+4. **Test.** Score both fits on the held-out part against the model as it stands. Each is adopted only if it
+   predicts the held-out measurements better.
+
+The result goes into the country's calibration file:
+
+- `config/countries/<CC>/calibration.yaml`
+- for GB, `config/calibration.yaml`, merged with what `calibrate-national` put there
+
+It holds the parameters, the provenance and the accuracy figures, never the measurements. Every route in the country
+uses it from its next build (`tcs run --route <id>`), and reports and the viewer show it.
+
+A test log for Frankfurt–Köln was made from the model with three known faults:
+
+| Fault built in | Recovered |
+|---|---|
+| O2 signal 4 dB weak | Offset within 0.1 dB |
+| Vodafone at 0.6× capacity | Capacities within 2 % |
+| Steeper throughput curve | Exact |
+
+`tests/test_train.py` runs the same check on the offline route.
+
 ## National calibration (`tcs calibrate-national`)
 
 ```
@@ -197,6 +255,12 @@ Looked at and left out:
   (masts placed before 7 April, 418k readings from it) moving each to the nearest mapped mast made the error worse
   (8.98 dB as placed; 9.04 dB snapping within 500 m, 9.34 dB within 1 km), and moving it to the mapped mast the earlier
   readings fit best changed nothing (8.97 dB). The positions stay as the logs place them.
+- **OpenCellID cells with a single report** (the build keeps cells with 2+; GB file of 27 October 2026). Matched to the
+  masts placed from the logs by eNodeB, a single-report cell sits a median 1.9 km from its mast, 29 % of them over 5 km
+  and 10 % over 55 km, against 1.2 km and 13 % over 5 km with 2+ reports. All of them carry OpenCellID's default 1 km
+  range, so nothing tells the good ones apart. They would add 802 of the 10,952 placed masts (7 %); 4,472 (41 %) are
+  not in OpenCellID at all. On TransPennine they would close EE's apparent gaps at Stalybridge and Mirfield–Dewsbury,
+  each on one phone's report. With positions this far out they were not taken on to the later-trips test.
 - **Ofcom Connected Nations 2025 downloads** (coverage as of July 2025): shares of premises, land and roads covered by
   0–4 networks per local authority and constituency, per network only for the UK and nations. Nothing is located along
   the track, so they cannot sharpen a prediction at a point; the Ofcom API the model queries already returns the

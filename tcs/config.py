@@ -133,6 +133,47 @@ def _route_config(cfg: Path, route_id: str | None) -> dict[str, Any]:
     return r
 
 
+_TRAINED: dict[Path, tuple[float, dict]] = {}
+
+
+def trained_doc(path: Path) -> dict | None:
+    """The calibration file (read once per change: every route of a country loads it)."""
+    try:
+        mtime = path.stat().st_mtime
+    except OSError:
+        return None
+    hit = _TRAINED.get(path)
+    if hit is None or hit[0] != mtime:
+        hit = _TRAINED[path] = (mtime, _load_yaml(path))
+    return hit[1]
+
+
+def apply_trained(s: Settings) -> None:
+    """What `tcs train` learnt for the country (its calibration file, simulation.cellular.national_calibration): each
+    network's capacity at full signal and the throughput curve, and the rail terms where the file says to apply them.
+    (The signal calibration in the same file is applied by model/calibration.py.)"""
+    rel = s.sim["cellular"].get("national_calibration")
+    doc = trained_doc(ROOT / rel) if rel else None
+    if not doc:
+        return
+    cap = doc.get("capacity") or {}
+    for op in s.operators:
+        new = (cap.get("networks") or {}).get(op["id"])
+        if new:
+            op["capacity_prior_mbps"] = {**op["capacity_prior_mbps"], **{k: float(v) for k, v in new.items()}}
+    if cap.get("curve_exponent") is not None:
+        s.sim["cellular"]["throughput"]["curve_exponent"] = float(cap["curve_exponent"])
+    env = doc.get("environment") if doc.get("apply_environment") else None
+    if env:
+        c = s.sim["cellular"]
+        c["terrain"]["cutting_penalty_max"] = env["cutting_penalty_max"]
+        c["terrain"]["cutting_full_depth_m"] = env["cutting_full_depth_m"]
+        c["tunnels"]["portal_decay_m"] = env["portal_decay_m"]
+        c["tunnels"]["default_score"] = env["tunnel_floor"]
+        if "cell_free_km" in env:
+            c["cell_distance"] = {"free_km": env["cell_free_km"], "penalty_per_km": env["cell_penalty_per_km"]}
+
+
 def load_settings(config_dir: Path | None = None, offline: bool = False, route_id: str | None = None) -> Settings:
     cfg = config_dir or CONFIG_DIR
     load_dotenv(ROOT / ".env")
@@ -164,6 +205,7 @@ def load_settings(config_dir: Path | None = None, offline: bool = False, route_i
     # In-tunnel coverage is geography: each route lists its own tunnels, and a list in simulation.yaml never leaks
     # one route's km ranges onto another.
     s.sim["cellular"]["tunnels"]["das_tunnels"] = list(s.route.get("das_tunnels") or [])
+    apply_trained(s)
     s.sim_defaults = copy.deepcopy(s.sim)
     s.starlink_defaults = copy.deepcopy(s.starlink)
     for p in s.paths().values():

@@ -62,12 +62,49 @@ PRESETS: dict[str, dict[str, list[str]]] = {
         "rsrp_dbm": ["rsrp"], "rsrq_db": ["rsrq"], "sinr_db": ["sinr"], "throughput_mbps": ["throughput", "mbps", "rx_rate"],
         "latency_ms": ["latency", "rtt", "ping"], "radio": ["rat", "tech"],
     },
+    # Anything else (`tcs train` reads files in this unless they are a known scanner's): the usual names in English and
+    # a few German ones. Download, not upload, is the throughput; kbit/s and bit/s columns are converted by their name.
+    "generic": {
+        "timestamp": ["timestamp", "datetime", "time", "zeit", "date", "datum"], "latitude": ["latitude", "lat", "breite"],
+        "longitude": ["longitude", "lon", "lng", "long", "laenge"],
+        # radio before the network, so a "NetworkType" column is taken for the radio, not the network's name
+        "radio": ["radio", "rat", "networktype", "technology", "tech", "generation"],
+        "provider": ["operator", "mno", "carrier", "provider", "networkoperator", "netzbetreiber", "betreiber", "netz", "network", "sim"],
+        "rsrp_dbm": ["rsrp", "ssrsrp"], "rsrq_db": ["rsrq", "ssrsrq"], "sinr_db": ["sinr", "sssinr", "snr"],
+        "throughput_mbps": ["download", "downlink", "dl", "throughput", "mbps", "rx_rate", "datenrate"],
+        "latency_ms": ["latency", "rtt", "ping", "latenz"], "mcc": ["mcc"], "mnc": ["mnc"], "tac": ["tac", "lac"],
+        "cell_id": ["cellid", "eci", "nci", "ci", "cid"],
+        "device": ["device", "unit", "train", "geraet"],
+    },
 }
 
 
+def detect_format(path: Path) -> str:
+    """The preset for a file from its header: a known scanner's log, else `generic`."""
+    path = Path(path)
+    if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+
+        cols = pq.ParquetFile(path).schema_arrow.names
+    else:
+        cols = list(pd.read_csv(path, nrows=0, encoding="utf-8-sig", index_col=False).columns)
+    words = {"".join(_words(c)) for c in cols} | {w for c in cols for w in _words(c)}
+    if "calrsrp" in words:
+        return "yellow_train"
+    if "nrarfcn" in words and "train" in words:
+        return "global_view_5g"
+    if "earfcn" in words and "train" in words:
+        return "global_view_4g"
+    return "generic"
+
+
 def _words(text: str) -> list[str]:
-    """'gpsLat', 'GPS_Lat (deg)' -> ['gps', 'lat', 'deg']."""
-    return re.findall(r"[a-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(text)).lower())
+    """'gpsLat', 'GPS_Lat (deg)' -> ['gps', 'lat', 'deg']; 'Längengrad' -> ['laengengrad']."""
+    text = str(text).translate(_UMLAUTS)
+    return re.findall(r"[a-z0-9]+", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text).lower())
+
+
+_UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "Ä": "Ae", "Ö": "Oe", "Ü": "Ue", "ß": "ss"})
 
 
 def _find(cols: list[str], needles: list[str], taken: set[str] = frozenset()) -> str | None:
@@ -82,7 +119,7 @@ def _find(cols: list[str], needles: list[str], taken: set[str] = frozenset()) ->
     for n in needles:                                     # longer needles may also be part of a word ('rsrp' in 'rsrpdbm')
         if len(n) >= 4:
             for c in free:
-                if n in c.lower():
+                if n in c.lower() or "".join(_words(n)) in "".join(words[c]):   # 'laenge' in 'Längengrad' too
                     return c
     return None
 
@@ -170,9 +207,39 @@ def _guess(cols: list[str], preset: str, mapping: dict[str, str] | None) -> dict
     guess: dict[str, str | None] = {}
     for k, needles in PRESETS[preset].items():            # a column feeds one field only
         guess[k] = _find(cols, needles, {c for c in guess.values() if c})
+    if preset == "generic" and guess.get("timestamp") and not guess.get("time_of_day"):
+        # date and time in separate columns: the date carries the day, the time is appended to it
+        taken, first = {c for c in guess.values() if c}, _words(guess["timestamp"])[:1]
+        if first in (["time"], ["zeit"], ["uhrzeit"]):
+            date = _find(cols, ["date", "datum"], taken)
+            if date:
+                guess["time_of_day"], guess["timestamp"] = guess["timestamp"], date
+        elif first in (["date"], ["datum"]):
+            guess["time_of_day"] = _find(cols, ["time", "uhrzeit", "zeit"], taken)
     if mapping:
         guess.update(mapping)
     return guess
+
+
+def _throughput_scale(column: str | None, unit: str | None) -> float:
+    """Factor to Mbit/s from the column's stated unit (`throughput_unit` in a mapping) or its name."""
+    u = (unit or "").lower().replace("/", "").replace("it", "").replace("ps", "").replace("s", "")
+    if not u:
+        w = set(_words(column or ""))
+        u = "k" if w & {"kbps", "kbit", "kbits", "kb"} else "g" if w & {"gbps", "gbit"} else "b" if w & {"bps", "bit", "bits"} else "m"
+    return {"k": 1e-3, "kb": 1e-3, "g": 1e3, "gb": 1e3, "b": 1e-6, "": 1.0, "m": 1.0, "mb": 1.0}.get(u, 1.0)
+
+
+def _plmn_map(operators: list[dict]) -> dict[tuple[int, int], str]:
+    """(mcc, mnc) -> network, from each network's `plmn` list ("262-01") or its `mcc` with each `mnc`."""
+    out = {}
+    for op in operators:
+        if op.get("plmn"):
+            pairs = [tuple(int(x) for x in str(p).split("-")) for p in op["plmn"]]
+        else:
+            pairs = [(int(op["mcc"]), int(m)) for m in op.get("mnc", [])] if op.get("mcc") is not None else []
+        out.update({p: op["id"] for p in pairs})
+    return out
 
 
 def _best_server(m: pd.DataFrame) -> pd.DataFrame:
@@ -187,17 +254,20 @@ def _canonical(df: pd.DataFrame, guess: dict[str, str | None], preset: str, oper
     for c in CANON:
         src = guess.get(c)
         out[c] = df[src] if src in df.columns else np.nan
+    out["provider_id"] = None
     if "provider" in guess and guess["provider"] in df.columns:
         names = df[guess["provider"]]
-        out["provider_id"] = names.map({v: _provider_from(v, operators) for v in names.dropna().unique()})   # each name once
-    elif out["mcc"].notna().any():
-        mm = {(int(op["mcc"]), int(m)): op["id"] for op in operators for m in op.get("mnc", [])}
-        out["provider_id"] = [mm.get((int(a), int(b))) if pd.notna(a) and pd.notna(b) else None for a, b in zip(out["mcc"], out["mnc"])]
+        out["provider_id"] = names.map({v: _provider_from(str(v), operators) for v in names.dropna().unique()})   # each name once
+    if out["provider_id"].isna().all() and out["mcc"].notna().any():   # no name column, or names that match no network
+        mm = _plmn_map(operators)
+        mcc, mnc = pd.to_numeric(out["mcc"], errors="coerce"), pd.to_numeric(out["mnc"], errors="coerce")
+        out["provider_id"] = [mm.get((int(a), int(b))) if pd.notna(a) and pd.notna(b) else None for a, b in zip(mcc, mnc)]
     if guess.get("time_of_day") in df.columns:              # date and time in separate columns
         out["timestamp"] = out["timestamp"].astype(str) + " " + df[guess["time_of_day"]].astype(str)
     out["timestamp"] = pd.to_datetime(out["timestamp"], errors="coerce", utc=True, format=DATE_FORMAT.get(preset))
     for c in ["latitude", "longitude", "rsrp_dbm", "rsrq_db", "sinr_db", "throughput_mbps", "latency_ms"]:
         out[c] = pd.to_numeric(out[c], errors="coerce")
+    out["throughput_mbps"] = out["throughput_mbps"] * _throughput_scale(guess.get("throughput_mbps"), guess.get("throughput_unit"))
     out["rsrp_dbm"] = out["rsrp_dbm"].where(out["rsrp_dbm"].between(*RSRP_VALID))
     if guess.get("channel") in df.columns:                   # EARFCN / NR-ARFCN: which band a reading is on
         out["channel"] = pd.to_numeric(df[guess["channel"]], errors="coerce")

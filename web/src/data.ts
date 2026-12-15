@@ -91,9 +91,10 @@ export function indexAtDistance(d: Float64Array, dist: number): number {
 /** A route's coverage counts as live when at least this share of it comes from a live source (same rule as tcs/report.py). */
 export const LIVE_COVERAGE_MIN = 0.9
 
-/** Live coverage prior sources, by prefix: Ofcom (API or Connected Nations) in GB, the OpenCellID site-distance
- *  estimate in the US (tcs/report.py LIVE_PRIOR_PREFIXES). */
-const LIVE_PRIOR_PREFIXES = ['ofcom', 'fcc_bdc', 'opencellid_sites']
+/** Live coverage prior sources, by prefix: Ofcom (API or Connected Nations) in GB, the FCC filings and the OpenCellID
+ *  site-distance estimate in the US, the Bundesnetzagentur's Mobilfunk-Monitoring in Germany (tcs/report.py
+ *  LIVE_PRIOR_PREFIXES). */
+const LIVE_PRIOR_PREFIXES = ['ofcom', 'fcc_bdc', 'opencellid_sites', 'bnetza']
 const livePrior = (s: string) => LIVE_PRIOR_PREFIXES.some(p => s.startsWith(p))
 
 /** Share of the route's coverage prior that comes from a live source. Bundles built before the share was recorded
