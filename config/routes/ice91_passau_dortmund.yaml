@@ -16,6 +16,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: PAS, name: "Passau Hbf", lat: 48.573800, lon: 13.450762, stop: true, trainshed: true}
   - {crs: PLA, name: "Plattling", lat: 48.779620, lon: 12.863938, stop: true, trainshed: false}
   - {crs: STR, name: "Straubing", lat: 48.876980, lon: 12.574096, stop: true, trainshed: false}
@@ -23,8 +24,11 @@ route:
   - {crs: NUE, name: "Nürnberg Hbf", lat: 49.445614, lon: 11.082992, stop: true, trainshed: true}
   - {crs: WUE, name: "Würzburg Hbf", lat: 49.801796, lon: 9.935780, stop: true, trainshed: true}
   - {crs: ASC, name: "Aschaffenburg Hbf", lat: 49.980556, lon: 9.143700, stop: true, trainshed: true}
-  - {crs: FRA, name: "Frankfurt(M) Flughafen Fernbf", lat: 50.052914, lon: 8.569788, stop: true, trainshed: false}
+  - {crs: HAN, name: "Hanau Hbf", lat: 50.121350, lon: 8.928420, stop: false, trainshed: true}
+  - {crs: FRA, name: "Frankfurt(Main)Süd", lat: 50.099330, lon: 8.686446, stop: false, trainshed: false}
+  - {crs: FRF, name: "Frankfurt(M) Flughafen Fernbf", lat: 50.052914, lon: 8.569788, stop: true, trainshed: false}
   - {crs: MAI, name: "Mainz Hbf", lat: 50.001450, lon: 8.258419, stop: true, trainshed: true}
+  - {crs: BIN, name: "Bingen(Rhein) Hbf", lat: 49.968740, lon: 7.883543, stop: false, trainshed: true}
   - {crs: KOB, name: "Koblenz Hbf", lat: 50.350914, lon: 7.588321, stop: true, trainshed: true}
   - {crs: BON, name: "Bonn Hbf", lat: 50.732006, lon: 7.097131, stop: true, trainshed: true}
   - {crs: KOE, name: "Köln Hbf", lat: 50.943030, lon: 6.958727, stop: true, trainshed: true}
@@ -46,7 +50,7 @@ route:
       NUE: '09:32'
       WUE: '10:26'
       ASC: '11:05'
-      FRA: '11:59'
+      FRF: '11:59'
       MAI: '12:19'
       KOB: '13:12'
       BON: '13:46'

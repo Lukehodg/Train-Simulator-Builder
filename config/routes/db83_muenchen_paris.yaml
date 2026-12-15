@@ -12,14 +12,18 @@ route:
   destination_crs: PAR
   geometry:
     source: osm                 # track routed through OpenStreetMap between the stations
-  abroad: [STR, PAR]   # stations outside Germany: German SIMs roam there
+  abroad: [STR, LOR, PAR]   # stations outside Germany: German SIMs roam there
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: MUE, name: "München Hbf", lat: 48.140290, lon: 11.559602, stop: true, trainshed: true}
   - {crs: AUG, name: "Augsburg Hbf", lat: 48.365440, lon: 10.885569, stop: true, trainshed: true}
+  - {crs: GUE, name: "Günzburg", lat: 48.460503, lon: 10.279045, stop: false, trainshed: false}
   - {crs: ULM, name: "Ulm Hbf", lat: 48.399120, lon: 9.984181, stop: true, trainshed: true}
   - {crs: STU, name: "Stuttgart Hbf", lat: 48.784730, lon: 9.183172, stop: true, trainshed: true}
+  - {crs: BRU, name: "Bruchsal", lat: 49.124924, lon: 8.590347, stop: false, trainshed: false}
   - {crs: KAR, name: "Karlsruhe Hbf", lat: 48.993347, lon: 8.401036, stop: true, trainshed: true}
   - {crs: STR, name: "Strasbourg", lat: 48.585340, lon: 7.734067, stop: true, trainshed: false}
+  - {crs: LOR, name: "Lorraine TGV", lat: 48.947412, lon: 6.169692, stop: false, trainshed: false}
   - {crs: PAR, name: "Paris Est", lat: 48.876742, lon: 2.358424, stop: true, trainshed: false}
   timetable:
     # The calls of the train with the most stops on 07 Jan 2027 in gtfs.de's feed. Run scripts/db_routes.py again for

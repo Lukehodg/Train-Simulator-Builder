@@ -275,7 +275,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ROUTE: ${{ matrix.route }}
         run: |
-          name=$(python -m tcs.bundle_store name "$ROUTE")
+          # a route built on stand-in track (every Overpass server failed) is kept under a name no publish reuses
+          name=$(python -m tcs.bundle_store name "$ROUTE" "web/public/data/$ROUTE/meta.json")
+          case "$name" in *-standin.*) echo "::warning::$ROUTE was built on stand-in track; the next publish builds it again." ;; esac
           tar -czf "$RUNNER_TEMP/$name" -C web/public/data "$ROUTE"
           for old in $(gh release view us-bundles --json assets -q '.assets[].name' | grep "^${ROUTE}--" || true); do
             gh release delete-asset us-bundles "$old" -y

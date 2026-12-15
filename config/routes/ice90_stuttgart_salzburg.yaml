@@ -17,8 +17,11 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: STU, name: "Stuttgart Hbf", lat: 48.784730, lon: 9.183172, stop: true, trainshed: true}
+  - {crs: GOE, name: "Göppingen", lat: 48.700027, lon: 9.652029, stop: false, trainshed: false}
   - {crs: ULM, name: "Ulm Hbf", lat: 48.399120, lon: 9.984181, stop: true, trainshed: true}
+  - {crs: GUE, name: "Günzburg", lat: 48.460503, lon: 10.279045, stop: false, trainshed: false}
   - {crs: AUG, name: "Augsburg Hbf", lat: 48.365440, lon: 10.885569, stop: true, trainshed: true}
   - {crs: MUE, name: "München-Pasing", lat: 48.149143, lon: 11.460697, stop: true, trainshed: false}
   - {crs: MUN, name: "München Hbf", lat: 48.140290, lon: 11.559602, stop: true, trainshed: true}

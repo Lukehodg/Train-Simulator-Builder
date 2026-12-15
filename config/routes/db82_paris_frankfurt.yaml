@@ -12,9 +12,13 @@ route:
   destination_crs: FRA
   geometry:
     source: osm                 # track routed through OpenStreetMap between the stations
-  abroad: [PAR, STR]   # stations outside Germany: German SIMs roam there
+  abroad: [PAR, CHA, MEU, LOR, STR]   # stations outside Germany: German SIMs roam there
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: PAR, name: "Paris Est", lat: 48.876742, lon: 2.358424, stop: true, trainshed: false}
+  - {crs: CHA, name: "Champagne-Ardenne TGV", lat: 49.214390, lon: 3.994251, stop: false, trainshed: false}
+  - {crs: MEU, name: "Meuse TGV", lat: 48.978583, lon: 5.271024, stop: false, trainshed: false}
+  - {crs: LOR, name: "Lorraine TGV", lat: 48.947412, lon: 6.169692, stop: false, trainshed: false}
   - {crs: STR, name: "Strasbourg", lat: 48.585340, lon: 7.734067, stop: true, trainshed: false}
   - {crs: KAR, name: "Karlsruhe Hbf", lat: 48.993347, lon: 8.401036, stop: true, trainshed: true}
   - {crs: MAN, name: "Mannheim Hbf", lat: 49.479748, lon: 8.469936, stop: true, trainshed: true}

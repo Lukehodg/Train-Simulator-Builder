@@ -16,6 +16,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: KOE, name: "Köln Hbf", lat: 50.943030, lon: 6.958727, stop: true, trainshed: true}
   - {crs: DUE, name: "Düsseldorf Hbf", lat: 51.220253, lon: 6.792997, stop: true, trainshed: true}
   - {crs: DUF, name: "Düsseldorf Flughafen", lat: 51.291580, lon: 6.787041, stop: true, trainshed: false}
@@ -32,6 +33,7 @@ route:
   - {crs: KAS, name: "Kassel-Wilhelmshöhe", lat: 51.313130, lon: 9.447050, stop: true, trainshed: false}
   - {crs: WUE, name: "Würzburg Hbf", lat: 49.801796, lon: 9.935780, stop: true, trainshed: true}
   - {crs: NUE, name: "Nürnberg Hbf", lat: 49.445614, lon: 11.082992, stop: true, trainshed: true}
+  - {crs: ING, name: "Ingolstadt Hbf", lat: 48.744540, lon: 11.437341, stop: false, trainshed: true}
   - {crs: MUE, name: "München Hbf", lat: 48.140290, lon: 11.559602, stop: true, trainshed: true}
   timetable:
     # The calls of the train with the most stops on 07 Jan 2027 in gtfs.de's feed. Run scripts/db_routes.py again for

@@ -16,11 +16,20 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: FLE, name: "Flensburg", lat: 54.774090, lon: 9.436726, stop: true, trainshed: false}
   - {crs: SCH, name: "Schleswig", lat: 54.499516, lon: 9.538149, stop: true, trainshed: false}
   - {crs: NEU, name: "Neumünster", lat: 54.075660, lon: 9.979757, stop: true, trainshed: false}
   - {crs: HAM, name: "Hamburg Hbf", lat: 53.552753, lon: 10.007925, stop: true, trainshed: true}
+  - {crs: HAH, name: "Hamburg-Harburg", lat: 53.456886, lon: 9.991311, stop: false, trainshed: false}
+  - {crs: LUE, name: "Lüneburg", lat: 53.249966, lon: 10.419999, stop: false, trainshed: false}
+  - {crs: UEL, name: "Uelzen", lat: 52.969790, lon: 10.553017, stop: false, trainshed: false}
+  - {crs: CEL, name: "Celle", lat: 52.620750, lon: 10.064787, stop: false, trainshed: false}
   - {crs: HAN, name: "Hannover Hbf", lat: 52.376490, lon: 9.741070, stop: true, trainshed: true}
+  - {crs: GOE, name: "Göttingen", lat: 51.536720, lon: 9.925875, stop: false, trainshed: false}
+  - {crs: KAS, name: "Kassel-Wilhelmshöhe", lat: 51.313130, lon: 9.447050, stop: false, trainshed: false}
+  - {crs: FUL, name: "Fulda", lat: 50.554924, lon: 9.683767, stop: false, trainshed: false}
+  - {crs: HAA, name: "Hanau Hbf", lat: 50.121350, lon: 8.928420, stop: false, trainshed: true}
   - {crs: FRA, name: "Frankfurt(Main)Hbf", lat: 50.107160, lon: 8.663763, stop: true, trainshed: true}
   - {crs: MAN, name: "Mannheim Hbf", lat: 49.479748, lon: 8.469936, stop: true, trainshed: true}
   - {crs: NEW, name: "Neustadt(Weinstr)Hbf", lat: 49.349934, lon: 8.140380, stop: true, trainshed: true}

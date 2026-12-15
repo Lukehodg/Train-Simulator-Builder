@@ -12,11 +12,15 @@ route:
   geometry:
     source: osm                 # track routed through OpenStreetMap between the stations
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: KOE, name: "Köln Hbf", lat: 50.943030, lon: 6.958727, stop: true, trainshed: true}
   - {crs: DUE, name: "Düsseldorf Hbf", lat: 51.220253, lon: 6.792997, stop: true, trainshed: true}
   - {crs: DUI, name: "Duisburg Hbf", lat: 51.430454, lon: 6.774528, stop: true, trainshed: true}
+  - {crs: ESS, name: "Essen Hbf", lat: 51.449734, lon: 7.012213, stop: false, trainshed: true}
   - {crs: REC, name: "Recklinghausen Hbf", lat: 51.615980, lon: 7.201371, stop: true, trainshed: true}
   - {crs: MUE, name: "Münster(Westf)Hbf", lat: 51.956700, lon: 7.634440, stop: true, trainshed: true}
+  - {crs: OSN, name: "Osnabrück Hbf", lat: 52.273130, lon: 8.060825, stop: false, trainshed: true}
+  - {crs: BUE, name: "Bünde(Westf)", lat: 52.202076, lon: 8.573871, stop: false, trainshed: false}
   - {crs: HAN, name: "Hannover Hbf", lat: 52.376490, lon: 9.741070, stop: true, trainshed: true}
   timetable:
     # The calls of the train with the most stops on 07 Jan 2027 in gtfs.de's feed. Run scripts/db_routes.py again for

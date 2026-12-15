@@ -16,11 +16,13 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: STU, name: "Stuttgart Hbf", lat: 48.784730, lon: 9.183172, stop: true, trainshed: true}
+  - {crs: WIE, name: "Wiesloch-Walldorf", lat: 49.291054, lon: 8.664296, stop: false, trainshed: false}
   - {crs: HEI, name: "Heidelberg Hbf", lat: 49.404316, lon: 8.676243, stop: true, trainshed: true}
   - {crs: MAN, name: "Mannheim Hbf", lat: 49.479748, lon: 8.469936, stop: true, trainshed: true}
   - {crs: MAI, name: "Mainz Hbf", lat: 50.001450, lon: 8.258419, stop: true, trainshed: true}
-  - {crs: WIE, name: "Wiesbaden Hbf", lat: 50.069480, lon: 8.244634, stop: true, trainshed: true}
+  - {crs: WIS, name: "Wiesbaden Hbf", lat: 50.069480, lon: 8.244634, stop: true, trainshed: true}
   - {crs: LIM, name: "Limburg Süd", lat: 50.381910, lon: 8.095532, stop: true, trainshed: false}
   - {crs: MON, name: "Montabaur", lat: 50.444820, lon: 7.825305, stop: true, trainshed: false}
   - {crs: SIE, name: "Siegburg/Bonn", lat: 50.793903, lon: 7.203006, stop: true, trainshed: false}
@@ -36,7 +38,7 @@ route:
       HEI: '15:20'
       MAN: '15:34'
       MAI: '16:22'
-      WIE: '16:44'
+      WIS: '16:44'
       LIM: '17:13'
       MON: '17:24'
       SIE: '17:44'

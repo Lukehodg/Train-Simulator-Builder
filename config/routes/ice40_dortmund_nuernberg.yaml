@@ -16,6 +16,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: DOR, name: "Dortmund Hbf", lat: 51.517197, lon: 7.459475, stop: true, trainshed: true}
   - {crs: BOC, name: "Bochum Hbf", lat: 51.479465, lon: 7.223335, stop: true, trainshed: true}
   - {crs: ESS, name: "Essen Hbf", lat: 51.449734, lon: 7.012213, stop: true, trainshed: true}
@@ -23,8 +24,11 @@ route:
   - {crs: DUE, name: "Düsseldorf Hbf", lat: 51.220253, lon: 6.792997, stop: true, trainshed: true}
   - {crs: KOE, name: "Köln Messe/Deutz", lat: 50.940876, lon: 6.974996, stop: true, trainshed: false}
   - {crs: SIE, name: "Siegburg/Bonn", lat: 50.793903, lon: 7.203006, stop: true, trainshed: false}
+  - {crs: MON, name: "Montabaur", lat: 50.444820, lon: 7.825305, stop: false, trainshed: false}
+  - {crs: LIM, name: "Limburg Süd", lat: 50.381910, lon: 8.095532, stop: false, trainshed: false}
   - {crs: FRA, name: "Frankfurt(M) Flughafen Fernbf", lat: 50.052914, lon: 8.569788, stop: true, trainshed: false}
   - {crs: FRN, name: "Frankfurt(Main)Hbf", lat: 50.107160, lon: 8.663763, stop: true, trainshed: true}
+  - {crs: HAN, name: "Hanau Hbf", lat: 50.121350, lon: 8.928420, stop: false, trainshed: true}
   - {crs: ASC, name: "Aschaffenburg Hbf", lat: 49.980556, lon: 9.143700, stop: true, trainshed: true}
   - {crs: WUE, name: "Würzburg Hbf", lat: 49.801796, lon: 9.935780, stop: true, trainshed: true}
   - {crs: NUE, name: "Nürnberg Hbf", lat: 49.445614, lon: 11.082992, stop: true, trainshed: true}

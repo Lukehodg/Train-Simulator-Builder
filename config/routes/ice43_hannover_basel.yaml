@@ -17,6 +17,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: HAN, name: "Hannover Hbf", lat: 52.376490, lon: 9.741070, stop: true, trainshed: true}
   - {crs: MIN, name: "Minden(Westf)", lat: 52.289364, lon: 8.927862, stop: true, trainshed: false}
   - {crs: BAD, name: "Bad Oeynhausen", lat: 52.205400, lon: 8.796519, stop: true, trainshed: false}
@@ -35,7 +36,11 @@ route:
   - {crs: KAR, name: "Karlsruhe Hbf", lat: 48.993347, lon: 8.401036, stop: true, trainshed: true}
   - {crs: BAB, name: "Baden-Baden", lat: 48.790200, lon: 8.191036, stop: true, trainshed: false}
   - {crs: OFE, name: "Offenburg", lat: 48.476498, lon: 7.946668, stop: true, trainshed: false}
+  - {crs: LAH, name: "Lahr (Schwarzw)", lat: 48.340600, lon: 7.835300, stop: false, trainshed: false}
+  - {crs: RIN, name: "Ringsheim", lat: 48.248900, lon: 7.773200, stop: false, trainshed: false}
   - {crs: FRE, name: "Freiburg Hbf", lat: 47.997460, lon: 7.840954, stop: true, trainshed: true}
+  - {crs: MUE, name: "Müllheim im Markgräflerland", lat: 47.809450, lon: 7.599056, stop: false, trainshed: false}
+  - {crs: WEI, name: "Weil am Rhein", lat: 47.593803, lon: 7.608542, stop: false, trainshed: false}
   - {crs: BAS, name: "Basel Bad Bf", lat: 47.567287, lon: 7.607805, stop: true, trainshed: false}
   - {crs: BAE, name: "Basel SBB", lat: 47.547413, lon: 7.589563, stop: true, trainshed: true}
   timetable:

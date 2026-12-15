@@ -134,7 +134,11 @@ in gtfs.de's long-distance feed (DELFI e.V., CC BY 4.0; 67 lines as of December 
 from the train with the most stops on an ordinary weekday (Tuesday to Thursday, outside the Christmas holidays): its
 stations with their positions, its calling times, and a sample spacing that keeps it to ~20,000 samples. Trains
 partly replaced by buses and the feed's border timing points are left out; the car shuttle to Sylt is skipped. The
-track is routed through OpenStreetMap between the stations. Station codes in these files are labels, not DS100 codes.
+track is routed through OpenStreetMap between the stations, searched for near the straight line from one to the next.
+On a long non-stop leg where the line swings far off it (Kassel – Frankfurt runs by Fulda, 46 km off), the file adds
+the stations the fastest train stopping on that leg calls at, as stations passed (`stop: false`), so the search
+follows the real line. An IC on an older, slower line beside it is not taken. Station codes in these files are labels,
+not DS100 codes.
 The German feed stops many international trains at the first station abroad; where the neighbour's open timetable lists
 the same train (same two stations, same times, same day) it carries it on to where it really ends: Amsterdam (NS
 International, via OVapi), Zürich (opentransportdata.swiss) and Paris and Marseille (SNCF). Trains into Austria,
@@ -148,7 +152,9 @@ networks file), with lower confidence (0.30). On ICE lines every tunnel inside G
 coverage (`das_tunnels: [home]`, after Telekom's statement that all ICE-line tunnels are covered); tunnels abroad are not.
 
 The publish workflow builds German routes alongside the US ones, one job each, and keeps their bundles in the same
-release; its `cells` job refreshes OpenCellID's German and neighbouring files once before they start.
+release; its `cells` job refreshes OpenCellID's German and neighbouring files once before they start. A route built on
+the stand-in track (every Overpass server failed during its build) goes on the site but is not kept, so the next
+publish builds it again.
 
 ## Evidence pack (`tcs report`)
 

@@ -10,7 +10,9 @@ The timetable is gtfs.de's "Schienenfernverkehr Deutschland" feed (DELFI e.V.'s 
 Each line is represented by one real weekday train: the one that calls at the most stations (the full run, end to
 end), on the busiest ordinary weekday in the feed. The file carries what the build needs and the feed knows: the
 stations in order with their positions (so stations abroad work too), the train's calling times, and a sample spacing
-that keeps every route at about 20,000 samples or fewer. The track itself is found in OpenStreetMap at build time.
+that keeps every route at about 20,000 samples or fewer. The track itself is found in OpenStreetMap at build time,
+near the straight line between stations; on a long leg without a stop where the line runs far off it, the stations
+other trains stop at on that leg are added as passed (stop: false) to lead the search (passing() below).
 
 Trains that leave Germany keep their stations abroad as far as the feed has them (Basel, Strasbourg, Salzburg,
 Brussels, Arnhem, ...). Coverage there is the German networks roaming on the local ones (config/countries/DE).
@@ -81,6 +83,8 @@ def clean_name(name: str, parent: str | None) -> str:
     n = re.sub(r"\s*\(S\)$", "", n)
     n = re.sub(r"\s+[A-Z]\d$", "", n).strip()
     n = re.sub(r"\s+Ringbahn Fernbahn$", "", n)
+    n = re.sub(r"\s*\(FlixTrain\)$", "", n)                       # FlixTrain's names for the same stations
+    n = re.sub(r"\s+Central Station$", " Hbf", n)
     if parent and re.fullmatch(r"(Haupt)?[Bb]ahnhof", n):
         n = parent
     if m := re.fullmatch(r"(.+?),\s*Hauptbahnhof", n):            # "Erfurt, Hauptbahnhof"
@@ -312,6 +316,125 @@ def continuation(r: dict, day: dt.date, feeds: dict[str, dict]) -> tuple[dict, l
     return r, notes
 
 
+
+# The track is searched for in OpenStreetMap in a band around the straight line from station to station. A line that
+# swings far off it on a long leg without a stop (Kassel - Frankfurt runs by Fulda, 46 km east of that line) is not
+# found there and is drawn straight. Other trains stop on such a leg: their stations, passed without stopping (stop:
+# false), lead the search along the real line.
+VIA_MIN_KM = 30             # legs at least this long are looked at
+VIA_OFF_KM = 6              # and given passing stations when those run at least this far off the straight line
+VIA_DEPTH = 3               # legs between those stations are looked at again, this deep
+VIA_SLOWER = 1.3            # taken from the fastest train that stops on the leg, if at most this much slower over it
+VIA_SLACK_MIN = 5           # (+ VIA_SLACK_MIN): an IC stopping everywhere on the old line beside a high-speed one is
+                            # slower, and is not taken (Kassel - Frankfurt: Fulda, not Marburg and Gießen)
+VIA_DETOUR = 1.6            # and no more roundabout than this
+
+
+def stop_table(feed: dict[str, pd.DataFrame]) -> pd.DataFrame:
+    """Every train's calls in the German feed, as foreign_feed() reads a neighbour's: in order, with the name and position
+    of the station (not the platform). Trains with a replacement-bus stop and border timing points are left out."""
+    stops = feed["stops"].set_index("stop_id")
+    par = stops["parent_station"].where(stops["parent_station"].isin(stops.index)) if "parent_station" in stops else None
+    at = stops.loc[par.fillna(pd.Series(stops.index, index=stops.index))] if par is not None else stops
+    st = feed["stop_times"]
+    st = st.assign(name=[clean_name(str(n), p if isinstance(p, str) else None) for n, p in
+                         zip(st["stop_id"].map(stops["stop_name"]), st["stop_id"].map(at["stop_name"].set_axis(stops.index)))],
+                   lat=st["stop_id"].map(at["stop_lat"].set_axis(stops.index)).astype(float),
+                   lon=st["stop_id"].map(at["stop_lon"].set_axis(stops.index)).astype(float))
+    st = st[~st["trip_id"].isin(st.loc[st["name"].str.contains(BUS, regex=True), "trip_id"])]
+    return st[~st["name"].str.contains(NOT_A_STATION, regex=True)].sort_values(["trip_id", "seq"])
+
+
+def by_trip(st: pd.DataFrame) -> pd.DataFrame:
+    """A stop table indexed by train, for passing()."""
+    return st[["trip_id", "seq", "name", "lat", "lon", "arrival_time", "departure_time"]].set_index("trip_id").sort_index()
+
+
+def _offsets_km(la0: float, lo0: float, la1: float, lo1: float, lat: np.ndarray, lon: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """For points near a leg: how far along it (0 at its start, 1 at its end) and how far off it (km)."""
+    k = 111.195
+    c = math.cos(math.radians((la0 + la1) / 2))
+    bx, by = (lo1 - lo0) * k * c, (la1 - la0) * k
+    px, py = (lon - lo0) * k * c, (lat - la0) * k
+    L2 = bx * bx + by * by
+    return (px * bx + py * by) / L2, np.abs(px * by - py * bx) / math.sqrt(L2)
+
+
+def _via(la0: float, lo0: float, t0: str, la1: float, lo1: float, t1: str, tables: list[pd.DataFrame], depth: int = 1) -> pd.DataFrame | None:
+    """The stations (name, lat, lon) another train stops at on a leg from (la0, lo0), left at t0, to (la1, lo1), reached
+    at t1, when the leg is long and the line runs far off the straight line: from the fastest train that stops there, at
+    most VIA_SLOWER slower. The legs between its stops are looked at again in turn (with its times), VIA_DEPTH deep:
+    the sprinter that stops only at Erfurt between Frankfurt and Berlin leaves Frankfurt - Erfurt to a train that stops
+    at Fulda and Eisenach."""
+    straight = km(np.array([lo0, lo1]), np.array([la0, la1]))
+    run = _gap(_mins(t0), _mins(t1))
+    if straight < VIA_MIN_KM or run <= 0:
+        return None
+    best, best_key = None, None
+    for tab in tables:
+        both = tab[_near(tab, la0, lo0)].index.intersection(tab[_near(tab, la1, lo1)].index).unique()
+        for tid in both:
+            trip = tab.loc[[tid]]
+            sa = trip.loc[_near(trip, la0, lo0), "seq"].min()
+            sb = trip.loc[_near(trip, la1, lo1), "seq"].max()
+            if not sa < sb:
+                continue
+            dep, arr = trip.loc[trip["seq"] == sa, "departure_time"].iloc[0], trip.loc[trip["seq"] == sb, "arrival_time"].iloc[0]
+            took = _gap(_mins(dep), _mins(arr))
+            if not 0 < took <= run * VIA_SLOWER + VIA_SLACK_MIN:
+                continue
+            mid = trip[(trip["seq"] > sa) & (trip["seq"] < sb)]
+            mid = mid[~_near(mid, la0, lo0) & ~_near(mid, la1, lo1) & ~mid["name"].duplicated().to_numpy()]
+            if mid.empty:
+                continue
+            along, _ = _offsets_km(la0, lo0, la1, lo1, mid["lat"].to_numpy(), mid["lon"].to_numpy())
+            path = km(np.r_[lo0, mid["lon"].to_numpy(), lo1], np.r_[la0, mid["lat"].to_numpy(), la1])
+            if path > VIA_DETOUR * straight or (along < -0.05).any() or (along > 1.05).any() or (np.diff(along) < -0.05).any():
+                continue
+            key = (-took, len(mid))
+            if best_key is None or key > best_key:
+                best, best_key = (mid, dep, arr), key
+    if best is None:
+        return None
+    mid, dep, arr = best
+    lat, lon = [la0, *mid["lat"], la1], [lo0, *mid["lon"], lo1]
+    leave, reach = [dep, *mid["departure_time"]], [*mid["arrival_time"], arr]
+    parts = []
+    for k in range(len(lat) - 1):
+        if k:
+            parts.append(mid.iloc[[k - 1]][["name", "lat", "lon"]])
+        sub = _via(lat[k], lon[k], leave[k], lat[k + 1], lon[k + 1], reach[k], tables, depth + 1) if depth < VIA_DEPTH else None
+        if sub is not None:
+            parts.append(sub)
+    via = pd.concat(parts, ignore_index=True)
+    via = via[~via["name"].duplicated()]
+    _, off = _offsets_km(la0, lo0, la1, lo1, via["lat"].to_numpy(), via["lon"].to_numpy())
+    return via if off.max() >= VIA_OFF_KM else None
+
+
+def passing(r: dict, tables: list[pd.DataFrame]) -> tuple[dict, int]:
+    """r with the stations it passes without stopping added on its long legs (see _via), each marked stop False with no
+    time; and how many legs were given some."""
+    out = {"names": [], "lat": [], "lon": [], "times": [], "stop": []}
+    legs = 0
+    stop = r.get("stop") or [True] * len(r["names"])
+    for i in range(len(r["names"])):
+        for k in ("names", "lat", "lon", "times"):
+            out[k].append(r[k][i])
+        out["stop"].append(stop[i])
+        if i == len(r["names"]) - 1 or not (stop[i] and stop[i + 1]):
+            continue
+        via = _via(r["lat"][i], r["lon"][i], r["times"][i], r["lat"][i + 1], r["lon"][i + 1], r["times"][i + 1], tables)
+        if via is None:
+            continue
+        legs += 1
+        out["names"] += [clean_name(n, None) for n in via["name"]]
+        out["lat"] += list(via["lat"])
+        out["lon"] += list(via["lon"])
+        out["times"] += [None] * len(via)
+        out["stop"] += [False] * len(via)
+    return {**r, **out}, legs
+
 def route_id(line: str, r: dict) -> str:
     lslug = re.sub(r"[^a-z0-9]", "", line.lower())
     lslug = f"db{lslug}" if lslug.isdigit() else lslug
@@ -350,10 +473,14 @@ def write(line: str, r: dict, abroad: list[bool], length_km: float, day: dt.date
                   "  # networks share tunnel builds \"in aller Regel\". So every tunnel in Germany on an ICE line is taken to have",
                   "  # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).",
                   "  das_tunnels: [home]"]
+    stop = r.get("stop") or [True] * len(cs)
     lines += ["  stations:"]
-    for c, nm, la, lo in zip(cs, r["names"], r["lat"], r["lon"]):
+    if not all(stop):
+        lines.append("  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line")
+    for c, nm, la, lo, st in zip(cs, r["names"], r["lat"], r["lon"], stop):
         big = bool(re.search(r"Hbf|Hauptbahnhof|Centraal|Centrale|SBB|Midi|hl\.n\.", nm))
-        lines.append(f"  - {{crs: {c}, name: {q(nm)}, lat: {la:.6f}, lon: {lo:.6f}, stop: true, trainshed: {'true' if big else 'false'}}}")
+        lines.append(f"  - {{crs: {c}, name: {q(nm)}, lat: {la:.6f}, lon: {lo:.6f}, stop: {'true' if st else 'false'}, "
+                     f"trainshed: {'true' if big else 'false'}}}")
     lines += ["  timetable:",
               f"    # The calls of the train with the most stops on {day:%d %b %Y} in gtfs.de's feed. Run scripts/db_routes.py again for",
               "    # a later timetable.",
@@ -361,8 +488,8 @@ def write(line: str, r: dict, abroad: list[bool], length_km: float, day: dt.date
               f"    departure: '{r['times'][0]}'",
               "    calls:"]
     seen = set()
-    for c, t in zip(cs, r["times"]):
-        if c not in seen:
+    for c, t, st in zip(cs, r["times"], stop):
+        if st and c not in seen:
             lines.append(f"      {c}: '{t}'")
             seen.add(c)
     speed = SPEED_KPH.get(kind, SPEED_KPH["default"])
@@ -402,6 +529,7 @@ def main() -> int:
             raw = Path(given[cc]).read_bytes() if cc in given else requests.get(sel["url"], timeout=1800).content
             feeds[cc] = foreign_feed(raw, sel)
             print(f"{cc}: {feeds[cc]['trips']['trip_id'].nunique():,} long-distance trains in {sel['credit']}")
+    tables = [by_trip(stop_table(feed))] + [by_trip(f["stop_times"]) for f in feeds.values()]   # for passing stations
     version = feed.get("feed_info", pd.DataFrame()).get("feed_version", pd.Series([None])).iloc[0]
     days = service_days(feed)
     agency = feed["agency"].loc[feed["agency"]["agency_name"] == AGENCY, "agency_id"]
@@ -425,6 +553,7 @@ def main() -> int:
         notes = []
         if feeds:
             r, notes = continuation(r, day, feeds)
+        r, legs = passing(r, tables)
         home = in_germany(np.array(r["lon"]), np.array(r["lat"]))
         length = km(np.array(r["lon"]), np.array(r["lat"])) * 1.1      # stations in a straight chain, plus the track's bends
         if not home.any():
@@ -438,6 +567,7 @@ def main() -> int:
         written += 1
         out = [n for n, h in zip(r["names"], home) if not h]
         print(f"wrote {path.relative_to(ROOT)}: {len(r['names'])} stations, ~{length:,.0f} km" + (f", abroad: {', '.join(out)}" if out else "")
+              + (f", {r['stop'].count(False)} passed on {legs} long leg(s)" if legs else "")
               + "".join(f"\n      continued {n}" for n in notes))
     if not args.only:                    # a line that now ends elsewhere has a new id: its old file goes
         for f in sorted(old):

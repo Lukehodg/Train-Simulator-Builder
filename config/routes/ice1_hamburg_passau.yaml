@@ -9,7 +9,7 @@ route:
   direction: southbound
   origin_crs: HAM
   destination_crs: PAS
-  sample_spacing_m: 75          # 1,052 km: kept to ~20,000 samples
+  sample_spacing_m: 75          # 1,074 km: kept to ~20,000 samples
   geometry:
     source: osm                 # track routed through OpenStreetMap between the stations
   # Telekom: "Auf den ICE-Strecken sind inzwischen alle Tunnel mit dem magenta Netz versorgt" (16.05.2023); the three
@@ -17,14 +17,23 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: HAM, name: "Hamburg-Altona", lat: 53.553257, lon: 9.935410, stop: true, trainshed: false}
   - {crs: HAB, name: "Hamburg Hbf", lat: 53.552753, lon: 10.007925, stop: true, trainshed: true}
+  - {crs: HAH, name: "Hamburg-Harburg", lat: 53.456886, lon: 9.991311, stop: false, trainshed: false}
+  - {crs: BRE, name: "Bremen Hbf", lat: 53.083256, lon: 8.813857, stop: false, trainshed: true}
+  - {crs: DIE, name: "Diepholz", lat: 52.604600, lon: 8.380249, stop: false, trainshed: false}
+  - {crs: OSN, name: "Osnabrück Hbf", lat: 52.273130, lon: 8.060825, stop: false, trainshed: true}
+  - {crs: MUE, name: "Münster(Westf)Hbf", lat: 51.956700, lon: 7.634440, stop: false, trainshed: true}
+  - {crs: REC, name: "Recklinghausen Hbf", lat: 51.615980, lon: 7.201371, stop: false, trainshed: true}
+  - {crs: GEL, name: "Gelsenkirchen Hbf", lat: 51.504925, lon: 7.102206, stop: false, trainshed: true}
   - {crs: ESS, name: "Essen Hbf", lat: 51.449734, lon: 7.012213, stop: true, trainshed: true}
   - {crs: DUI, name: "Duisburg Hbf", lat: 51.430454, lon: 6.774528, stop: true, trainshed: true}
   - {crs: DUE, name: "Düsseldorf Hbf", lat: 51.220253, lon: 6.792997, stop: true, trainshed: true}
   - {crs: KOE, name: "Köln Hbf", lat: 50.943030, lon: 6.958727, stop: true, trainshed: true}
   - {crs: BON, name: "Bonn Hbf", lat: 50.732006, lon: 7.097131, stop: true, trainshed: true}
   - {crs: KOB, name: "Koblenz Hbf", lat: 50.350914, lon: 7.588321, stop: true, trainshed: true}
+  - {crs: BIN, name: "Bingen(Rhein) Hbf", lat: 49.968740, lon: 7.883543, stop: false, trainshed: true}
   - {crs: MAI, name: "Mainz Hbf", lat: 50.001450, lon: 8.258419, stop: true, trainshed: true}
   - {crs: FRA, name: "Frankfurt(M) Flughafen Fernbf", lat: 50.052914, lon: 8.569788, stop: true, trainshed: false}
   - {crs: FRN, name: "Frankfurt(Main)Hbf", lat: 50.107160, lon: 8.663763, stop: true, trainshed: true}

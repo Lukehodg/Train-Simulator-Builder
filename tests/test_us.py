@@ -546,6 +546,29 @@ def test_a_failed_us_rebuild_falls_back_to_its_stored_build():
     assert bundle_store.fallbacks(["nec_was_bos", "new_route"], kept) == {"nec_was_bos": "nec_was_bos--222222222222.tar.gz"}
 
 
+def test_a_bundle_built_on_stand_in_track_is_put_on_the_site_but_never_reused(tmp_path):
+    """Every Overpass server failing during a build leaves a route on the synthetic stand-in track (Děčín - Padborg,
+    15 Dec 2026). Kept under its own name, the next publish builds it again instead of reusing it for six months."""
+    import json
+
+    from tcs import bundle_store
+
+    meta = tmp_path / "meta.json"
+    meta.write_text(json.dumps({"geometry_source": "synthetic"}))
+    assert bundle_store.built_on_standin(meta) and not bundle_store.built_on_standin(tmp_path / "missing.json")
+    name = bundle_store.asset_name("r", "abcdefabcdef", standin=True)
+    assert name == "r--abcdefabcdef-standin.tar.gz"
+    meta.write_text(json.dumps({"geometry_source": "osm"}))
+    assert not bundle_store.built_on_standin(meta)
+    route = tmp_path / "r.yaml"
+    route.write_text("route:\n  id: r\n  country: DE\n")
+    fp = bundle_store.fingerprint(route, tmp_path)
+    kept = [{"name": bundle_store.asset_name("r", fp, standin=True), "createdAt": "2026-12-15T00:00:00Z"}]
+    now = __import__("datetime").datetime(2026, 12, 16, tzinfo=__import__("datetime").timezone.utc)
+    assert bundle_store.plan(["r"], {"r": route}, kept, now, config_dir=tmp_path) == (["r"], [])       # built again
+    assert bundle_store.fallbacks(["r"], kept) == {"r": kept[0]["name"]}                               # still on the site if that fails
+
+
 def test_opencellid_keeps_its_older_file_when_a_refresh_is_refused(tmp_path, monkeypatch):
     """OpenCellID allows two downloads of a national file a day and answers the third with a short text page: twenty
     US route jobs refreshing an expired copy at once used to lose it and fall back to stand-in cell sites."""
