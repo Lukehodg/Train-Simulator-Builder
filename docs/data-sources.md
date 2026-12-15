@@ -73,6 +73,10 @@ A sample whose rail level jumps more than 3 m from its neighbours (a misplaced c
 is not on a bridge falls back to the terrain model. Features are cached per route geometry under
 `data/raw/<route>/lidar/`, and tile listings under `data/raw/shared/lidar_index/`; a route takes one to five minutes
 the first time. `terrain.lidar.enabled: false` in `config/route.yaml` turns it off; routes outside GB never use it.
+A stretch the services refuse uses the terrain model in that build and is not cached, so the next build asks again.
+Busy services get one slower second pass. When nearly a whole route was refused, there is no second pass, and after
+40 refusals in a row the England service is left alone for 15 minutes. One build shares that pause across all its
+routes, so an outage costs a publish minutes, not hours.
 
 ## 3. Cellular coverage prior — Ofcom
 

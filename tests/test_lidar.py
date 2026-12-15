@@ -49,6 +49,16 @@ def _features(ys, on_bridge=None):
                              np.zeros(n, bool), FakeLidar(), corridor_m=60, segment=3, workers=1, retry_pause_s=0, log=lambda *a: None)
 
 
+
+@pytest.fixture(autouse=True)
+def _fresh_breaker():
+    """The England service breaker lives for the whole process (every route of a build shares it): start each test closed."""
+    from tcs.sources.lidar import EnglandWCS
+
+    EnglandWCS.breaker.reset()
+    yield
+    EnglandWCS.breaker.reset()
+
 def test_grid_references_and_tile_bounds():
     assert grid_ref(325800, 673900) == "NT27" and grid_ref(325800, 673900, 2) == "NT2573" and grid_ref(530000, 185000) == "TQ38"
     assert tile_bounds("NT27SE_50CM_DTM_PHASE3.tif") == (325000, 670000, 330000, 675000)        # a quarter of the 10 km square
@@ -153,6 +163,94 @@ def test_a_failed_read_is_retried_and_reported_not_taken_as_no_survey():
                           corridor_m=60, segment=3, workers=1, retry_pause_s=0, log=lambda *a: None)
     assert not f["lidar_ok"].any() and f["lidar_failed"].all()
 
+
+
+def test_a_service_that_is_down_stops_being_asked_until_it_has_had_time_to_recover(monkeypatch):
+    """After `trip` failures running, the England service is not asked again for a while (those windows are failed, not
+    "no survey", so a later build reads them); then it is asked again, and one good answer closes the breaker."""
+    import io
+
+    import rasterio
+    from rasterio.transform import from_origin
+
+    from tcs.sources import lidar as lidar_mod
+    from tcs.sources.lidar import EnglandWCS, _Breaker
+
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(lidar_mod.time, "monotonic", lambda: clock["t"])
+    monkeypatch.setattr(EnglandWCS, "breaker", _Breaker("test service", trip=3, cool_s=600))
+    buf = io.BytesIO()
+    with rasterio.MemoryFile() as mf:
+        with mf.open(driver="GTiff", height=4, width=4, count=1, dtype="float32", crs="EPSG:27700",
+                     transform=from_origin(400000, 300008, 2, 2)) as ds:
+            ds.write(np.full((1, 4, 4), 50.0, dtype=np.float32))
+        buf.write(mf.read())
+    asked, up = [], {"ok": False}
+
+    class Resp:
+        status_code, content = 200, buf.getvalue()
+
+    class Http:
+        class session:
+            @staticmethod
+            def get(q, **k):
+                asked.append(q)
+                if not up["ok"]:
+                    raise __import__("requests").ConnectionError("down")
+                return Resp()
+
+    wcs = EnglandWCS(Http())
+    grids = [Grid.blank((400000, 300000, 400008, 300008)) for _ in range(10)]
+    for g in grids:
+        wcs.fill(g, "dtm")
+    assert len(asked) == 3 and all(g.failed for g in grids)                 # three refusals, then not asked at all
+    clock["t"] += 599
+    g = Grid.blank((400000, 300000, 400008, 300008))
+    wcs.fill(g, "dtm")
+    assert len(asked) == 3 and g.failed
+    clock["t"] += 2                                                           # recovered: asked again, and it answers
+    up["ok"] = True
+    g = Grid.blank((400000, 300000, 400008, 300008))
+    wcs.fill(g, "dtm")
+    assert len(asked) == 4 and not g.failed and g.missing() == 0.0
+    up["ok"] = False                                                          # closed again: one failure does not trip it
+    wcs.fill(Grid.blank((400000, 300000, 400008, 300008)), "dtm")
+    wcs.fill(Grid.blank((400000, 300000, 400008, 300008)), "dtm")
+    assert len(asked) == 6
+
+
+def test_when_nearly_every_stretch_fails_the_services_are_not_asked_a_second_time():
+    """A busy service gets a slower second pass; one that refused almost the whole route does not (it would only fail
+    again, more slowly): the samples are marked failed, so the next build asks again."""
+    reads = {"n": 0}
+
+    class Down(FakeLidar):
+        def read(self, bbox, layer):
+            reads["n"] += 1
+            g = Grid.blank(bbox)
+            g.failed = True
+            return g, None
+
+    n = 90                                                                    # 30 stretches of 3
+    ys = np.linspace(100.0, 2900.0, n)
+    f = corridor_features(np.full(n, TRACK_X), ys, np.zeros(n), np.zeros(n, bool), np.zeros(n, bool), Down(),
+                          corridor_m=60, segment=3, workers=1, retry_pause_s=0, log=lambda *a: None)
+    assert reads["n"] == 30 and f["lidar_failed"].all() and not f["lidar_ok"].any()
+
+    tried = set()
+
+    class Busy(FakeLidar):                                                    # a third of the route fails the first time
+        def read(self, bbox, layer):
+            if bbox[1] < 900 and bbox not in tried:
+                tried.add(bbox)
+                g = Grid.blank(bbox)
+                g.failed = True
+                return g, None
+            return super().read(bbox, layer)
+
+    f = corridor_features(np.full(n, TRACK_X), ys, np.zeros(n), np.zeros(n, bool), np.zeros(n, bool), Busy(),
+                          corridor_m=60, segment=3, workers=1, retry_pause_s=0, log=lambda *a: None)
+    assert tried and not f["lidar_failed"].any() and f["lidar_ok"].mean() > 0.9
 
 def test_england_requests_stay_inside_the_survey_extent():
     from tcs.sources.lidar import EnglandWCS

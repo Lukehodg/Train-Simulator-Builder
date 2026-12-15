@@ -141,6 +141,42 @@ def tile_bounds(name: str) -> tuple[float, float, float, float] | None:
 
 
 # ---------------------------------------------------------------- sources
+class _Breaker:
+    """Stops asking a service that has failed `trip` requests running, for `cool_s`; then lets requests through again
+    (a success closes it, a failure opens it again). One per service for the whole process, so every route a build
+    makes shares it: when the England survey refused every request for six hours (15 Dec 2026), each route spent an
+    hour and a half asking it twice over and the GB publish ran out of time. Samples it turns away are marked
+    failed, as a refused request would be, so the next build asks again."""
+
+    def __init__(self, name: str, trip: int = 40, cool_s: float = 900.0):
+        self.name, self.trip, self.cool_s = name, trip, cool_s
+        self._lock = threading.Lock()
+        self.reset()
+
+    def reset(self) -> None:
+        self.fails, self.until, self.turned_away = 0, 0.0, 0
+
+    def allow(self) -> bool:
+        with self._lock:
+            if time.monotonic() >= self.until:
+                return True
+            self.turned_away += 1
+            return False
+
+    def record(self, ok: bool) -> None:
+        with self._lock:
+            if ok:
+                self.fails, self.until = 0, 0.0
+                return
+            self.fails += 1
+            if self.fails >= self.trip:
+                now = time.monotonic()
+                if now >= self.until:
+                    console.log(f"[yellow]LiDAR: {self.name} failed {self.fails} requests running; not asking it again for "
+                                f"{self.cool_s / 60:.0f} min (those samples use the 30 m terrain model and are read in a later build)")
+                self.until = now + self.cool_s
+
+
 class _Http:
     def __init__(self):
         self._local = threading.local()
@@ -204,6 +240,7 @@ def _resample(a: np.ndarray, src_res: float, how: str) -> np.ndarray:
 
 class EnglandWCS:
     name = "lidar_ea"
+    breaker = _Breaker("the England survey service (Environment Agency WCS)")
 
     def __init__(self, http: _Http):
         self.http = http
@@ -216,18 +253,19 @@ class EnglandWCS:
         x1, y1 = np.floor(min(gx1, ex1) / RES) * RES, np.floor(min(gy1, ey1) / RES) * RES
         if x1 <= x0 or y1 <= y0:                         # wholly outside England's survey: nothing to ask for
             return
+        if not self.breaker.allow():                     # the service is down: failed, not "no survey"
+            grid.failed = True
+            return
         q = (f"{url}?service=WCS&version=2.0.1&request=GetCoverage&CoverageId={cov}&format=image/tiff"
              f"&subset=E({x0:.0f},{x1:.0f})&subset=N({y0:.0f},{y1:.0f})&SCALEFACTOR={1 / RES:g}&geotiff:compression=Deflate")
         try:
             r = self.http.session.get(q, timeout=90)
         except requests.RequestException:                # retried already (HTTP adapter): a busy or failing service
-            grid.failed = True
-            return
-        if r.status_code != 200 or not r.content.startswith((b"II", b"MM")):
-            grid.failed = True
-            return
-        got = _read_tiff(r.content)
-        if got is None:                                  # a truncated or corrupt answer
+            r = None
+        got = (_read_tiff(r.content) if r is not None and r.status_code == 200 and r.content.startswith((b"II", b"MM"))
+               else None)                                # None: refused, an error page, or a truncated or corrupt answer
+        self.breaker.record(got is not None)
+        if got is None:
             grid.failed = True
             return
         a, left, top, res = got
@@ -427,6 +465,8 @@ ALONG = np.arange(-20.0, 21.0, 4.0)              # along-track offsets averaged 
 RAIL_LAT = np.array([-3.0, -1.5, 0.0, 1.5, 3.0])
 OVER = np.arange(-24.0, 25.0, 2.0)               # along the centreline, for structures over the line
 OVERHEAD_M = 5.5                                 # surface this far above the rail is a structure over the line (trains are ~4 m)
+RETRY_GIVE_UP = 0.9                              # this share of a route's stretches failing: down, not busy (no retry)
+RETRY_MIN_STRETCHES = 20                         # ... once there are this many (a short route just tries again)
 
 
 def corridor_features(x: np.ndarray, y: np.ndarray, bearing_deg: np.ndarray, on_bridge: np.ndarray, roofed: np.ndarray,
@@ -529,13 +569,17 @@ def corridor_features(x: np.ndarray, y: np.ndarray, bearing_deg: np.ndarray, on_
                 failed.append(s0)
             if done % 200 == 0:
                 log(f"LiDAR: {min(done * segment, total):,} of {total:,} samples")
-    if failed:                                           # busy services: one slower pass over what failed
+    if len(failed) >= RETRY_MIN_STRETCHES and len(failed) >= RETRY_GIVE_UP * len(starts):
+        # nearly everything failed: the services are down, not busy, and a slower pass would only fail again more slowly
+        log(f"[yellow]LiDAR: {len(failed):,} of {len(starts):,} stretches hit a service error; the services look down, "
+            "so they are not asked again in this build")
+    elif failed:                                         # busy services: one slower pass over what failed
         log(f"LiDAR: {len(failed) * segment:,} samples hit a service error; trying them again")
         time.sleep(retry_pause_s)
         with ThreadPoolExecutor(max_workers=2) as ex:
             failed = [s0 for s0, good in zip(failed, ex.map(run, failed)) if not good]
-        for s0 in failed:
-            out["lidar_failed"][s0:s0 + segment] = True if todo is None else todo[s0:s0 + segment]
+    for s0 in failed:
+        out["lidar_failed"][s0:s0 + segment] = True if todo is None else todo[s0:s0 + segment]
     if outliers:
         drop_rail_outliers(out, on_bridge)
     return out
