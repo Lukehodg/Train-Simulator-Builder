@@ -10,6 +10,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .. import roaming
 from ..config import Settings
 
 
@@ -20,11 +21,14 @@ def _interp_loss(score: np.ndarray, table: list[list[float]]) -> np.ndarray:
     return out
 
 
-def das_mask(entries: set[str], names: np.ndarray, km: np.ndarray) -> np.ndarray:
-    """Tunnels with dedicated in-tunnel coverage: matched by name or by `km:<from>-<to>` ranges (OSM rarely names tunnels)."""
+def das_mask(entries: set[str], names: np.ndarray, km: np.ndarray, abroad: np.ndarray | None = None) -> np.ndarray:
+    """Tunnels with dedicated in-tunnel coverage: matched by name, by `km:<from>-<to>` ranges (OSM rarely names tunnels),
+    or `home`: every tunnel inside the route's country (abroad: the samples outside it, tcs/roaming.py)."""
     m = np.zeros(len(names), dtype=bool)
     for e in entries:
-        if e.startswith("km:"):
+        if e == "home":
+            m |= np.ones(len(names), dtype=bool) if abroad is None else ~np.asarray(abroad, dtype=bool)
+        elif e.startswith("km:"):
             a, b = (float(x) for x in e[3:].split("-"))
             m |= (km >= a) & (km <= b)
         else:
@@ -136,7 +140,8 @@ def cellular_observations(settings: Settings, samples: pd.DataFrame, prior: pd.D
     q_base = q_base + np.where(tun, 0.0, meas_q)            # inside tunnels the correction goes on the tunnel model, below
     q_base = np.clip(q_base, 0, 1).astype(np.float32)
     q = np.clip(q_base + vehicle, 0, 1)
-    tun_das = tun & das_mask(das, df["tunnel_name"].values, df["distance_m"].values / 1000.0)
+    away = df["sample_id"].map(pd.Series(roaming.abroad_of(samples), index=samples["sample_id"].to_numpy())).fillna(False).to_numpy(dtype=bool)
+    tun_das = tun & das_mask(das, df["tunnel_name"].values, df["distance_m"].values / 1000.0, away)
     tcfg = cfg["tunnels"]
     ordered = samples.sort_values("distance_m", kind="stable").reset_index(drop=True)
     pos = df["sample_id"].map(pd.Series(np.arange(len(ordered)), index=ordered["sample_id"].to_numpy())).to_numpy()

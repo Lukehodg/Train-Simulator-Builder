@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from shapely.geometry import Point
 
+from .. import roaming
 from ..config import ROOT, Settings
 from ..geo import Projector, local_crs, sample_line, substring_between
 from ..sources import synthetic
@@ -95,6 +96,7 @@ def build_route(settings: Settings) -> RouteBundle:
         "sample_id": np.arange(n, dtype=np.int64), "route_id": settings.route_id, "distance_m": s["distance_m"],
         "latitude": np.asarray(lat), "longitude": np.asarray(lon), "x": s["x"], "y": s["y"], "bearing_deg": s["bearing_deg"].astype(np.float32),
     })
+    samples["abroad"] = roaming.abroad(settings, samples["longitude"].to_numpy(), samples["latitude"].to_numpy())   # outside the route's country
 
     # Stations -> along-track distance
     st = geom.stations.copy()

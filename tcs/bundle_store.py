@@ -1,4 +1,5 @@
-"""US route bundles kept between publishes, so a monthly publish rebuilds only the US routes that changed.
+"""Route bundles built outside the GB job (the US and Germany) kept between publishes, so a monthly publish rebuilds
+only the routes that changed. The release is still called `us-bundles`: the US routes were the first kept there.
 
 A US route takes no Ofcom data and its feeds (FCC coverage, USGS lidar, OSM track) change slowly, but building all of
 them costs about 2,500 GitHub runner minutes, more than a private repository's monthly allowance. So each bundle built
@@ -18,18 +19,21 @@ import json
 import sys
 from pathlib import Path
 
-from .config import CONFIG_DIR, list_routes
+from .config import CONFIG_DIR, list_routes, normalise_country
 
 RELEASE_TAG = "us-bundles"
 MAX_AGE_DAYS = 183           # FCC coverage files come out twice a year
-INPUTS = ["countries/US", "simulation.yaml", "starlink.yaml", "report.yaml"]
+INPUTS = ["countries/{country}", "simulation.yaml", "starlink.yaml", "report.yaml"]
 
 
 def fingerprint(route_file: Path, config_dir: Path = CONFIG_DIR) -> str:
-    """12 hex digits over the route file and the shared settings a US build reads."""
+    """12 hex digits over the route file and the shared settings a build of it reads (its country's profile)."""
+    import yaml
+
+    country = normalise_country((yaml.safe_load(Path(route_file).read_text(encoding="utf-8")) or {}).get("route", {}).get("country"))
     h = hashlib.sha256()
     files = [Path(route_file)]
-    for rel in INPUTS:
+    for rel in (x.format(country=country) for x in INPUTS):
         p = config_dir / rel
         files += sorted(f for f in p.rglob("*") if f.is_file()) if p.is_dir() else [p] if p.exists() else []
     for f in files:

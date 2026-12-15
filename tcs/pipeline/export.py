@@ -9,6 +9,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.feather as feather
 
+from .. import roaming
 from ..config import Settings
 from ..masts import SOURCE as FITTED_SOURCE
 from ..model.calibration import describe as describe_calibration
@@ -96,7 +97,8 @@ def export_all(settings: Settings, bundle: RouteBundle, samples: pd.DataFrame, s
         for _, g in t[t["in_tunnel"]].groupby(grp):
             tunnels.append({"name": g["tunnel_name"].dropna().iloc[0] if g["tunnel_name"].notna().any() else "tunnel",
                             "from_m": float(g["distance_m"].min()), "to_m": float(g["distance_m"].max()),
-                            "das": bool(das_mask(set(settings.sim["cellular"]["tunnels"].get("das_tunnels", [])), g["tunnel_name"].values, g["distance_m"].values / 1000.0).any())})
+                            "das": bool(das_mask(set(settings.sim["cellular"]["tunnels"].get("das_tunnels", [])), g["tunnel_name"].values, g["distance_m"].values / 1000.0,
+                                                    roaming.abroad_of(samples.loc[g.index])).any())})
     all_sat = settings.starlink["satcom"]["providers"]
     name_by_id = {op["id"]: op["name"] for op in settings.operators} | {p["id"]: p["name"] for p in all_sat}
     for p in providers:
@@ -135,7 +137,7 @@ def export_all(settings: Settings, bundle: RouteBundle, samples: pd.DataFrame, s
                       "scheduled": (r["scheduled_time"].strftime("%H:%M") if pd.notna(r.get("scheduled_time")) else None)} for _, r in stations.iterrows()],
         "tunnels": tunnels,
         "line": [[round(float(a), 6), round(float(b), 6)] for a, b in bundle.line_lonlat[::3]],
-        "sim": settings.sim,
+        "sim": _viewer_sim(settings, samples),
         "sim_defaults": settings.sim_defaults or settings.sim,
         "provenance": bundle.provenance,
         "coverage_sources": sorted(set(prior["source"].dropna().astype(str))),
@@ -151,6 +153,16 @@ def export_all(settings: Settings, bundle: RouteBundle, samples: pd.DataFrame, s
     (web / "meta.json").write_text(json.dumps(meta, indent=1, default=_json_default), encoding="utf-8")
     written["web_meta"] = web / "meta.json"
     return written
+
+
+def _viewer_sim(settings: Settings, samples: pd.DataFrame) -> dict:
+    """The simulation config for the viewer, with das_tunnels' `home` spelled out as km ranges (the viewer has no
+    per-sample abroad flag)."""
+    das = settings.sim["cellular"]["tunnels"].get("das_tunnels") or []
+    if "home" not in das:
+        return settings.sim
+    cell = settings.sim["cellular"]
+    return {**settings.sim, "cellular": {**cell, "tunnels": {**cell["tunnels"], "das_tunnels": roaming.resolve_das(das, samples)}}}
 
 
 def _cell_source(cells: pd.DataFrame) -> str:

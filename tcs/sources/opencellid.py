@@ -14,6 +14,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from .. import roaming
 from ..geo import Projector
 from .base import Provenance, SourceUnavailable, console, http_get, now_iso
 
@@ -42,7 +43,11 @@ def fetch_cells_bulk(settings, proj: Projector, samples: pd.DataFrame, raw_dir: 
     if not token:
         raise SourceUnavailable("OPENCELLID_TOKEN not set")
     ocfg = settings.networks["opencellid"]
-    mccs = sorted({mcc for op in settings.operators for mcc, _ in plmns(op)})
+    home = {mcc for op in settings.operators for mcc, _ in plmns(op)}
+    mccs = sorted(home)
+    away = roaming.abroad_of(samples)
+    if away.any():                              # the route leaves its country: the local networks' cells, for roaming
+        mccs = sorted(home | set(roaming.roaming_mccs(settings, samples["longitude"].to_numpy()[away], samples["latitude"].to_numpy()[away])))
     frames = []
     shared = raw_dir.parent / "shared"          # one national download serves every route (OpenCellID allows 2 per file per day)
     max_age = float(os.environ.get("TCS_OPENCELLID_MAX_AGE_DAYS") or BULK_MAX_AGE_DAYS)
@@ -53,6 +58,9 @@ def fetch_cells_bulk(settings, proj: Projector, samples: pd.DataFrame, raw_dir: 
         except SourceUnavailable as exc:
             if len(mccs) > 1 and "HTTP 404" in str(exc):     # OpenCellID has no file for an MCC with no cells: the others still count
                 console.log(f"[yellow]OpenCellID has no file for MCC {mcc}; skipped")
+                continue
+            if mcc not in home:                              # a roaming country's file: the home cells still stand without it
+                console.log(f"[yellow]OpenCellID MCC {mcc} (roaming): {exc}; abroad there has no local masts")
                 continue
             raise
         frames.append(_filter_corridor(gz, proj, samples, corridor_m, ocfg))
@@ -109,7 +117,7 @@ def refresh_bulk(country: str) -> list[Path]:
         raise SourceUnavailable("OPENCELLID_TOKEN not set")
     shared = settings.paths()["raw"].parent / "shared"
     out = []
-    for mcc in sorted({mcc for op in settings.operators for mcc, _ in plmns(op)}):
+    for mcc in sorted({mcc for op in settings.operators for mcc, _ in plmns(op)} | set(roaming.all_roaming_mccs(settings))):
         url = settings.networks["opencellid"]["bulk_url"].format(token=token, mcc=mcc)
         try:
             out.append(_bulk_file(url, shared, mcc, offline=False, max_age_days=BULK_MAX_AGE_DAYS))
@@ -172,8 +180,14 @@ def _normalise(df: pd.DataFrame, settings, proj: Projector) -> pd.DataFrame:
         return pd.DataFrame()
     mmap = _mnc_map(settings.operators)
     df["provider_id"] = [mmap.get((int(a), int(b))) for a, b in zip(df["mcc"], df["net"])]
-    df = df[df["provider_id"].notna()].copy()
     df["cell_key"] = df["mcc"].astype(str) + "-" + df["net"].astype(str) + "-" + df["area"].astype(str) + "-" + df["cell"].astype(str)
+    df["roaming"] = False
+    away = df["mcc"].astype(int).isin(roaming.all_roaming_mccs(settings)) & df["provider_id"].isna()
+    if away.any():                              # a local network's cell abroad: every home network roams onto it
+        local = df[away]
+        df = pd.concat([df[df["provider_id"].notna()]] + [local.assign(provider_id=op["id"], roaming=True, cell_key=local["cell_key"] + "@" + op["id"])
+                                                          for op in settings.operators], ignore_index=True)
+    df = df[df["provider_id"].notna()].copy()
     out = pd.DataFrame({
         "cell_key": df["cell_key"], "provider_id": df["provider_id"], "radio": df["radio"],
         "mcc": df["mcc"].astype(int), "mnc": df["net"].astype(int), "area_or_tac": df["area"].astype("int64"),
@@ -181,8 +195,10 @@ def _normalise(df: pd.DataFrame, settings, proj: Projector) -> pd.DataFrame:
         "latitude": df["lat"].astype(float), "longitude": df["lon"].astype(float), "x": df["x"], "y": df["y"],
         "elevation_m": np.float32(np.nan), "samples": df.get("samples", pd.Series(0, index=df.index)).fillna(0).astype(int),
         "range_m": df.get("range", pd.Series(0, index=df.index)).fillna(0).astype(int), "source": "opencellid",
+        "roaming": df["roaming"].astype(bool),
     }).reset_index(drop=True)
-    console.log(f"OpenCellID: {len(out)} corridor cells across {out['provider_id'].nunique()} operators")
+    console.log(f"OpenCellID: {int((~out['roaming']).sum())} corridor cells across {out.loc[~out['roaming'], 'provider_id'].nunique()} operators"
+                + (f", and {int(out['roaming'].sum()) // max(1, len(settings.operators))} local cells abroad that they roam on" if out["roaming"].any() else ""))
     return out
 
 

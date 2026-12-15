@@ -464,8 +464,9 @@ def networks_text(settings: Settings) -> str:
 
 
 def _das_plain(entries: list[str]) -> str:
-    """das_tunnels entries for people: 'km:0-2.5' -> 'km 0–2.5'."""
-    return ", ".join(f"km {e[3:].replace('-', '–')}" if e.startswith("km:") else e for e in entries)
+    """das_tunnels entries for people: 'km:0-2.5' -> 'km 0–2.5', 'home' -> every tunnel inside the country."""
+    return ", ".join(f"km {e[3:].replace('-', '–')}" if e.startswith("km:") else "every tunnel inside the country" if e == "home" else e
+                     for e in entries)
 
 
 def _assumptions(settings: Settings, meta: dict | None = None) -> list[tuple[str, str]]:

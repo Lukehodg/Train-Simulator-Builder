@@ -5,6 +5,10 @@ label: Germany
 # Mobile networks and their German network codes (replaces config/networks.yaml for German routes).
 networks: networks.yaml
 
+# Germany's outline (BKG VG250, dl-de/by-2-0). Samples outside it are abroad: the Bundesnetzagentur's map stops at the
+# border and the German SIMs roam on the local networks there (the networks file's `roaming` list; tcs/roaming.py).
+home_area: boundary.geojson
+
 # Stations: the positions in the route file (lat/lon per station). OpenStreetMap's German stations carry DB's own
 # codes, not `ref:crs`, so the GB station search does not apply.
 stations: route_file
@@ -26,6 +30,7 @@ simulation:
   confidence:
     bnetza_prior: 0.55           # the operators' own coverage returns to the regulator, as GB's Ofcom prior (+0.10 with cells)
     site_prior: 0.40             # cell-site-distance estimate alone, uncalibrated
+    roaming_prior: 0.30          # abroad: the local networks' masts, roamed on (tcs/roaming.py)
   presets:
     edge_rail_fleet_connect:
       fitted_networks: [telekom, vodafone, o2]   # three EDGE Rail antennas, one on each German network

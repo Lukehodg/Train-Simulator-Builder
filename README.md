@@ -117,10 +117,35 @@ changes its timetable. Not in Amtrak's feed, so not here yet: the Gold Runner (C
 The viewer's region switch (UK / USA / DE) picks the country, the evidence packs drop the Ofcom and Network Rail wording for US
 routes, and the publish workflow's live-Ofcom check applies to GB routes only. The publish workflow builds US routes side
 by side, one job each, and adds them to the site with the GB routes. Building all of them takes about 2,500 runner
-minutes, so bundles built on main are kept in the `us-bundles` release and a publish rebuilds only the US routes whose
-route file or US settings changed, or whose bundle is six months old (the "rebuild_us" input rebuilds them all). Add another country by adding
+minutes, so bundles built on main are kept in the `us-bundles` release and a publish rebuilds only the routes whose
+route file or country settings changed, or whose bundle is six months old (the "rebuild_us" input rebuilds them all). Add another country by adding
 `config/countries/<CC>/profile.yaml` (and its networks file) and route files with that `country`. Train a country on
 its own measurements with `tcs train` (docs/validation.md).
+
+### Germany
+
+Route files with `country: DE` run on `config/countries/DE/`: Telekom, Vodafone and O2 (OpenCellID by their German
+network codes), each network's own 2G / 4G / 5G coverage from the Bundesnetzagentur's Mobilfunk-Monitoring bounding the
+distance to its OpenCellID sites, Copernicus GLO-30 terrain, and station positions from the route file. The first was
+Frankfurt–Köln (`krm_ffh_khb`, with its tunnels from BKG's DLM250).
+
+**Every DB long-distance line.** `scripts/db_routes.py` writes a route file for each DB Fernverkehr line (ICE, IC, EC)
+in gtfs.de's long-distance feed (DELFI e.V., CC BY 4.0; 67 lines as of December 2026, `<line>_<from>_<to>.yaml`), each
+from the train with the most stops on an ordinary weekday (Tuesday to Thursday, outside the Christmas holidays): its
+stations with their positions, its calling times, and a sample spacing that keeps it to ~20,000 samples. Trains
+partly replaced by buses and the feed's border timing points are left out; the car shuttle to Sylt is skipped. The
+track is routed through OpenStreetMap between the stations. Station codes in these files are labels, not DS100 codes.
+The feed stops many cross-border trains at the first station abroad (Arnhem, Hengelo, Strasbourg, Passau for Vienna),
+so those routes end there for now. Run the script again for a later timetable.
+
+**Abroad.** Germany's outline (BKG VG250, `boundary.geojson`) marks the samples outside it. There, the
+Bundesnetzagentur's map does not apply and the German SIMs roam on the local networks, so each German network is shown
+on the local masts' site-distance estimate (OpenCellID's file for the neighbour's MCC, listed under `roaming` in the
+networks file), with lower confidence (0.30). On ICE lines every tunnel inside Germany is taken to have in-tunnel
+coverage (`das_tunnels: [home]`, after Telekom's statement that all ICE-line tunnels are covered); tunnels abroad are not.
+
+The publish workflow builds German routes alongside the US ones, one job each, and keeps their bundles in the same
+release; its `cells` job refreshes OpenCellID's German and neighbouring files once before they start.
 
 ## Evidence pack (`tcs report`)
 

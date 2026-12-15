@@ -40,6 +40,22 @@ opencellid:
   candidates_per_sample: 5
   attribution: "OpenCellID (CC BY-SA 4.0) - community contributed; a missing cell does not mean no service."
 
+# Roaming (tcs/roaming.py): DB's trains run on into these countries. Abroad, the German SIMs roam on the local
+# networks (EU roaming: any partner network there), so each German network is shown on the local masts' site-distance
+# estimate (OpenCellID's file for that MCC), flagged lower confidence. bbox: [west, south, east, north] in degrees, only
+# to choose which countries' files a route needs.
+roaming:
+  - {country: NL, mcc: 204, bbox: [3.3, 50.7, 7.3, 53.6]}
+  - {country: BE, mcc: 206, bbox: [2.5, 49.5, 6.4, 51.5]}
+  - {country: LU, mcc: 270, bbox: [5.7, 49.4, 6.6, 50.2]}
+  - {country: FR, mcc: 208, bbox: [-5.2, 41.3, 9.6, 51.1]}
+  - {country: CH, mcc: 228, bbox: [5.9, 45.8, 10.5, 47.9]}
+  - {country: AT, mcc: 232, bbox: [9.5, 46.4, 17.2, 49.1]}
+  - {country: CZ, mcc: 230, bbox: [12.0, 48.5, 18.9, 51.1]}
+  - {country: PL, mcc: 260, bbox: [14.1, 49.0, 24.2, 54.9]}
+  - {country: DK, mcc: 238, bbox: [8.0, 54.5, 15.2, 57.8]}
+  - {country: IT, mcc: 222, bbox: [6.6, 35.5, 18.6, 47.1]}
+
 # The site-distance estimate (sources/cell_prior.py): score by distance to the nearest site of the network, as
 # [distance_km, score] knots. Germany's sites are closer together than the US's, so the score falls faster with
 # distance. Here it only places a sample within the band the Bundesnetzagentur's coverage allows (bnetza, below).
