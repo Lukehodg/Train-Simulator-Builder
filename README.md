@@ -114,7 +114,7 @@ around the feed's shape of that train (`geometry.guide: gtfs_shape`), in 200 km 
 Eastern), and a train that runs past midnight more than once keeps counting days. Run the script again when Amtrak
 changes its timetable. Not in Amtrak's feed, so not here yet: the Gold Runner (California's own feed).
 
-The viewer's region switch (UK / USA) picks the country, the evidence packs drop the Ofcom and Network Rail wording for US
+The viewer's region switch (UK / USA / DE) picks the country, the evidence packs drop the Ofcom and Network Rail wording for US
 routes, and the publish workflow's live-Ofcom check applies to GB routes only. The publish workflow builds US routes side
 by side, one job each, and adds them to the site with the GB routes. Building all of them takes about 2,500 runner
 minutes, so bundles built on main are kept in the `us-bundles` release and a publish rebuilds only the US routes whose
