@@ -13,7 +13,9 @@ route:
     source: osm                 # track routed through OpenStreetMap between the stations
   abroad: [PAD]   # stations outside Germany: German SIMs roam there
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: HAM, name: "Hamburg Hbf", lat: 53.552753, lon: 10.007925, stop: true, trainshed: true}
+  - {crs: NEU, name: "Neumünster", lat: 54.075660, lon: 9.979757, stop: false, trainshed: false}
   - {crs: SCH, name: "Schleswig", lat: 54.499516, lon: 9.538149, stop: true, trainshed: false}
   - {crs: PAD, name: "Padborg st", lat: 54.824250, lon: 9.358803, stop: true, trainshed: false}
   timetable:

@@ -16,6 +16,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: BER, name: "Berlin Gesundbrunnen", lat: 52.548637, lon: 13.388372, stop: true, trainshed: false}
   - {crs: BEL, name: "Berlin Hbf", lat: 52.525604, lon: 13.369075, stop: true, trainshed: true}
   - {crs: BES, name: "Berlin Südkreuz", lat: 52.475502, lon: 13.365552, stop: true, trainshed: false}
@@ -26,6 +27,8 @@ route:
   - {crs: JEN, name: "Jena Paradies", lat: 50.924854, lon: 11.587468, stop: true, trainshed: false}
   - {crs: JEG, name: "Jena-Göschwitz", lat: 50.883800, lon: 11.593217, stop: true, trainshed: false}
   - {crs: SAA, name: "Saalfeld(Saale)", lat: 50.650490, lon: 11.374546, stop: true, trainshed: false}
+  - {crs: LUD, name: "Ludwigsstadt", lat: 50.486584, lon: 11.382993, stop: false, trainshed: false}
+  - {crs: KRO, name: "Kronach", lat: 50.239610, lon: 11.320111, stop: false, trainshed: false}
   - {crs: LIC, name: "Lichtenfels", lat: 50.146450, lon: 11.059474, stop: true, trainshed: false}
   - {crs: BAM, name: "Bamberg", lat: 49.900760, lon: 10.899493, stop: true, trainshed: false}
   - {crs: ERL, name: "Erlangen", lat: 49.595833, lon: 11.001640, stop: true, trainshed: false}

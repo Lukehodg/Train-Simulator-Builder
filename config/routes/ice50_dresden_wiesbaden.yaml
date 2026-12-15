@@ -16,6 +16,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: DRE, name: "Dresden Hbf", lat: 51.039930, lon: 13.732932, stop: true, trainshed: true}
   - {crs: DRN, name: "Dresden-Neustadt", lat: 51.065426, lon: 13.740882, stop: true, trainshed: false}
   - {crs: RIE, name: "Riesa", lat: 51.309400, lon: 13.288383, stop: true, trainshed: false}
@@ -25,6 +26,7 @@ route:
   - {crs: EIS, name: "Eisenach Hbf", lat: 50.976894, lon: 10.331974, stop: true, trainshed: true}
   - {crs: BAD, name: "Bad Hersfeld", lat: 50.869766, lon: 9.716581, stop: true, trainshed: false}
   - {crs: FUL, name: "Fulda", lat: 50.554924, lon: 9.683767, stop: true, trainshed: false}
+  - {crs: HAN, name: "Hanau Hbf", lat: 50.121350, lon: 8.928420, stop: false, trainshed: true}
   - {crs: FRA, name: "Frankfurt(Main)Hbf", lat: 50.107160, lon: 8.663763, stop: true, trainshed: true}
   - {crs: FRF, name: "Frankfurt(M) Flughafen Fernbf", lat: 50.052914, lon: 8.569788, stop: true, trainshed: false}
   - {crs: MAI, name: "Mainz Hbf", lat: 50.001450, lon: 8.258419, stop: true, trainshed: true}

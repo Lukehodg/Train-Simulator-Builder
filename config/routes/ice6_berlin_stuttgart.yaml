@@ -16,10 +16,22 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: BER, name: "Berlin Gesundbrunnen", lat: 52.548637, lon: 13.388372, stop: true, trainshed: false}
   - {crs: BEL, name: "Berlin Hbf", lat: 52.525604, lon: 13.369075, stop: true, trainshed: true}
   - {crs: BES, name: "Berlin Südkreuz", lat: 52.475502, lon: 13.365552, stop: true, trainshed: false}
+  - {crs: LUT, name: "Lutherstadt Wittenberg Hbf", lat: 51.867810, lon: 12.662285, stop: false, trainshed: true}
+  - {crs: BIT, name: "Bitterfeld", lat: 51.622860, lon: 12.316850, stop: false, trainshed: false}
+  - {crs: HAL, name: "Halle(Saale)Hbf", lat: 51.477510, lon: 11.987085, stop: false, trainshed: true}
+  - {crs: ERF, name: "Erfurt Hbf", lat: 50.972057, lon: 11.037305, stop: false, trainshed: true}
+  - {crs: BAM, name: "Bamberg", lat: 49.900760, lon: 10.899493, stop: false, trainshed: false}
+  - {crs: ERL, name: "Erlangen", lat: 49.595833, lon: 11.001640, stop: false, trainshed: false}
   - {crs: NUE, name: "Nürnberg Hbf", lat: 49.445614, lon: 11.082992, stop: true, trainshed: true}
+  - {crs: ANS, name: "Ansbach", lat: 49.298030, lon: 10.578237, stop: false, trainshed: false}
+  - {crs: CRA, name: "Crailsheim", lat: 49.137913, lon: 10.064320, stop: false, trainshed: false}
+  - {crs: ELL, name: "Ellwangen", lat: 48.964535, lon: 10.129762, stop: false, trainshed: false}
+  - {crs: AAL, name: "Aalen Hbf", lat: 48.841045, lon: 10.096040, stop: false, trainshed: true}
+  - {crs: SCH, name: "Schwäbisch Gmünd", lat: 48.800285, lon: 9.787118, stop: false, trainshed: false}
   - {crs: STU, name: "Stuttgart Hbf", lat: 48.784730, lon: 9.183172, stop: true, trainshed: true}
   timetable:
     # The calls of the train with the most stops on 07 Jan 2027 in gtfs.de's feed. Run scripts/db_routes.py again for

@@ -13,11 +13,14 @@ route:
     source: osm                 # track routed through OpenStreetMap between the stations
   abroad: [BAS]   # stations outside Germany: German SIMs roam there
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: FRA, name: "Frankfurt(Main)Hbf", lat: 50.107160, lon: 8.663763, stop: true, trainshed: true}
   - {crs: MAN, name: "Mannheim Hbf", lat: 49.479748, lon: 8.469936, stop: true, trainshed: true}
   - {crs: KAR, name: "Karlsruhe Hbf", lat: 48.993347, lon: 8.401036, stop: true, trainshed: true}
   - {crs: RIN, name: "Ringsheim/Europa-Park", lat: 48.248665, lon: 7.773032, stop: true, trainshed: false}
   - {crs: FRE, name: "Freiburg Hbf", lat: 47.997460, lon: 7.840954, stop: true, trainshed: true}
+  - {crs: MUE, name: "Müllheim im Markgräflerland", lat: 47.809450, lon: 7.599056, stop: false, trainshed: false}
+  - {crs: WEI, name: "Weil am Rhein", lat: 47.593803, lon: 7.608542, stop: false, trainshed: false}
   - {crs: BAS, name: "Basel Bad Bf", lat: 47.567287, lon: 7.607805, stop: true, trainshed: false}
   timetable:
     # The calls of the train with the most stops on 07 Jan 2027 in gtfs.de's feed. Run scripts/db_routes.py again for

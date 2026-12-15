@@ -17,6 +17,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: SAL, name: "Salzburg Hbf", lat: 47.813050, lon: 13.045820, stop: true, trainshed: true}
   - {crs: FRE, name: "Freilassing", lat: 47.836914, lon: 12.977197, stop: true, trainshed: false}
   - {crs: TRA, name: "Traunstein", lat: 47.869724, lon: 12.638802, stop: true, trainshed: false}
@@ -29,12 +30,16 @@ route:
   - {crs: ULM, name: "Ulm Hbf", lat: 48.399120, lon: 9.984181, stop: true, trainshed: true}
   - {crs: STU, name: "Stuttgart Hbf", lat: 48.784730, lon: 9.183172, stop: true, trainshed: true}
   - {crs: VAI, name: "Vaihingen(Enz)", lat: 48.948150, lon: 8.957578, stop: true, trainshed: false}
+  - {crs: HEI, name: "Heidelberg Hbf", lat: 49.404316, lon: 8.676243, stop: false, trainshed: true}
   - {crs: MAN, name: "Mannheim Hbf", lat: 49.479748, lon: 8.469936, stop: true, trainshed: true}
   - {crs: FRA, name: "Frankfurt(M) Flughafen Fernbf", lat: 50.052914, lon: 8.569788, stop: true, trainshed: false}
+  - {crs: LIM, name: "Limburg Süd", lat: 50.381910, lon: 8.095532, stop: false, trainshed: false}
+  - {crs: MON, name: "Montabaur", lat: 50.444820, lon: 7.825305, stop: false, trainshed: false}
   - {crs: SIE, name: "Siegburg/Bonn", lat: 50.793903, lon: 7.203006, stop: true, trainshed: false}
   - {crs: KOE, name: "Köln Messe/Deutz", lat: 50.940876, lon: 6.974996, stop: true, trainshed: false}
   - {crs: DUE, name: "Düsseldorf Hbf", lat: 51.220253, lon: 6.792997, stop: true, trainshed: true}
   - {crs: DUI, name: "Duisburg Hbf", lat: 51.430454, lon: 6.774528, stop: true, trainshed: true}
+  - {crs: ESS, name: "Essen Hbf", lat: 51.449734, lon: 7.012213, stop: false, trainshed: true}
   - {crs: REC, name: "Recklinghausen Hbf", lat: 51.615980, lon: 7.201371, stop: true, trainshed: true}
   - {crs: MUW, name: "Münster(Westf)Hbf", lat: 51.956700, lon: 7.634440, stop: true, trainshed: true}
   timetable:

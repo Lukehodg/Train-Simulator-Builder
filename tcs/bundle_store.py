@@ -8,7 +8,10 @@ from (the route file, the US profile and the model settings), and a publish reus
 the bundle is older than MAX_AGE_DAYS. A code change that should reach every US route is pushed through with the
 workflow's `rebuild_us` input.
 
-    python -m tcs.bundle_store name ROUTE_ID          # the asset name a build of the route is stored under
+A bundle built on stand-in track (every Overpass server failed during the build) is stored under a name a publish never
+reuses (`-standin`): it is on the site until the next publish, which builds the route again.
+
+    python -m tcs.bundle_store name ROUTE_ID [META_JSON]   # the asset name a build of the route is stored under
     python -m tcs.bundle_store plan IDS_JSON ASSETS_JSON [--force]
 """
 from __future__ import annotations
@@ -41,8 +44,16 @@ def fingerprint(route_file: Path, config_dir: Path = CONFIG_DIR) -> str:
     return h.hexdigest()[:12]
 
 
-def asset_name(route_id: str, fp: str) -> str:
-    return f"{route_id}--{fp}.tar.gz"
+def asset_name(route_id: str, fp: str, standin: bool = False) -> str:
+    return f"{route_id}--{fp}{'-standin' if standin else ''}.tar.gz"
+
+
+def built_on_standin(meta_path: Path) -> bool:
+    """The bundle's track is the synthetic stand-in, not the real line (the track sources failed during the build)."""
+    try:
+        return json.loads(Path(meta_path).read_text(encoding="utf-8")).get("geometry_source") == "synthetic"
+    except (OSError, ValueError):
+        return False
 
 
 def plan(route_ids: list[str], files: dict[str, Path], assets: list[dict], now: dt.datetime, *, force: bool = False,
@@ -76,8 +87,8 @@ def _files() -> dict[str, Path]:
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["name"] and len(argv) == 2:
-        print(asset_name(argv[1], fingerprint(_files()[argv[1]])))
+    if argv[:1] == ["name"] and len(argv) in (2, 3):
+        print(asset_name(argv[1], fingerprint(_files()[argv[1]]), standin=len(argv) == 3 and built_on_standin(Path(argv[2]))))
         return 0
     if argv[:1] == ["plan"] and len(argv) in (3, 4):
         build, reuse = plan(json.loads(argv[1]), _files(), json.loads(argv[2]), dt.datetime.now(dt.timezone.utc),

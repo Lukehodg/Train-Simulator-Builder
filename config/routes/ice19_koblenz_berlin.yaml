@@ -16,6 +16,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: KOB, name: "Koblenz Hbf", lat: 50.350914, lon: 7.588321, stop: true, trainshed: true}
   - {crs: AND, name: "Andernach", lat: 50.434532, lon: 7.404822, stop: true, trainshed: false}
   - {crs: REM, name: "Remagen", lat: 50.577198, lon: 7.229767, stop: true, trainshed: false}
@@ -23,9 +24,13 @@ route:
   - {crs: KOE, name: "Köln Hbf", lat: 50.943030, lon: 6.958727, stop: true, trainshed: true}
   - {crs: WUP, name: "Wuppertal Hbf", lat: 51.255080, lon: 7.149323, stop: true, trainshed: true}
   - {crs: HAG, name: "Hagen Hbf", lat: 51.361965, lon: 7.461802, stop: true, trainshed: true}
+  - {crs: DOR, name: "Dortmund Hbf", lat: 51.517197, lon: 7.459475, stop: false, trainshed: true}
+  - {crs: HAM, name: "Hamm(Westf)Hbf", lat: 51.678078, lon: 7.807824, stop: false, trainshed: true}
   - {crs: BIE, name: "Bielefeld Hbf", lat: 52.029263, lon: 8.532720, stop: true, trainshed: true}
+  - {crs: MIN, name: "Minden(Westf)", lat: 52.289364, lon: 8.927862, stop: false, trainshed: false}
   - {crs: HAN, name: "Hannover Hbf", lat: 52.376490, lon: 9.741070, stop: true, trainshed: true}
   - {crs: BRA, name: "Braunschweig Hbf", lat: 52.252644, lon: 10.539547, stop: true, trainshed: true}
+  - {crs: MAG, name: "Magdeburg Hbf", lat: 52.130512, lon: 11.626963, stop: false, trainshed: true}
   - {crs: BER, name: "Berlin Hbf", lat: 52.525604, lon: 13.369075, stop: true, trainshed: true}
   - {crs: BEO, name: "Berlin Ostbahnhof", lat: 52.510330, lon: 13.435086, stop: true, trainshed: false}
   timetable:

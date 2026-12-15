@@ -16,10 +16,19 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: MUE, name: "München Hbf", lat: 48.140290, lon: 11.559602, stop: true, trainshed: true}
+  - {crs: ING, name: "Ingolstadt Hbf", lat: 48.744540, lon: 11.437341, stop: false, trainshed: true}
   - {crs: NUE, name: "Nürnberg Hbf", lat: 49.445614, lon: 11.082992, stop: true, trainshed: true}
+  - {crs: WUE, name: "Würzburg Hbf", lat: 49.801796, lon: 9.935780, stop: false, trainshed: true}
+  - {crs: FUL, name: "Fulda", lat: 50.554924, lon: 9.683767, stop: false, trainshed: false}
+  - {crs: KAS, name: "Kassel-Wilhelmshöhe", lat: 51.313130, lon: 9.447050, stop: false, trainshed: false}
+  - {crs: GOE, name: "Göttingen", lat: 51.536720, lon: 9.925875, stop: false, trainshed: false}
   - {crs: HAN, name: "Hannover Hbf", lat: 52.376490, lon: 9.741070, stop: true, trainshed: true}
-  - {crs: HAM, name: "Hamburg Hbf", lat: 53.552753, lon: 10.007925, stop: true, trainshed: true}
+  - {crs: UEL, name: "Uelzen", lat: 52.969790, lon: 10.553017, stop: false, trainshed: false}
+  - {crs: LUE, name: "Lüneburg", lat: 53.249966, lon: 10.419999, stop: false, trainshed: false}
+  - {crs: HAM, name: "Hamburg-Harburg", lat: 53.456886, lon: 9.991311, stop: false, trainshed: false}
+  - {crs: HAB, name: "Hamburg Hbf", lat: 53.552753, lon: 10.007925, stop: true, trainshed: true}
   - {crs: HAD, name: "Hamburg Dammtor", lat: 53.560790, lon: 9.989575, stop: true, trainshed: false}
   - {crs: HAA, name: "Hamburg-Altona", lat: 53.553257, lon: 9.935410, stop: true, trainshed: false}
   timetable:
@@ -31,7 +40,7 @@ route:
       MUE: '07:15'
       NUE: '08:28'
       HAN: '11:19'
-      HAM: '12:42'
+      HAB: '12:42'
       HAD: '12:48'
       HAA: '12:55'
     dwell_s: 90

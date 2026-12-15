@@ -237,7 +237,10 @@ Routes with `country: DE` run on Telekom, Vodafone and O2 (OpenCellID by their G
   2G, 4G and 5G coverage per 100 m cell, read from the public map's tiles, sets the band the OpenCellID site-distance
   estimate may move in. Confidence 0.55 (0.40 for the site estimate alone).
 - **Timetable: gtfs.de's long-distance feed** (DELFI e.V.'s national timetable, CC BY 4.0), read by
-  `scripts/db_routes.py`, which writes one route file per DB Fernverkehr line from one real weekday train.
+  `scripts/db_routes.py`, which writes one route file per DB Fernverkehr line from one real weekday train. On a
+  long non-stop leg where the line runs far off the straight line between its stations, the stations the fastest
+  train stopping on that leg calls at are added as passed (`stop: false`), so the OpenStreetMap track search follows
+  the real line instead of drawing that leg straight.
 - **Trains abroad:** the German feed stops many international trains at the first station abroad. The neighbours'
   open timetables carry them on where they list the same train at the same two stations at the same times: the
   Netherlands (OVapi's GTFS from NDOV, CC0: NS International's trains), Switzerland (opentransportdata.swiss GTFS,

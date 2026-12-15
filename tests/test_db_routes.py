@@ -39,7 +39,9 @@ def test_generated_db_routes_are_complete():
         codes = [st["crs"] for st in route["stations"]]
         assert all(isinstance(c, str) and len(c) == 3 for c in codes), r["id"]          # never a YAML word (OFF -> false)
         assert len(set(codes)) == len(codes) and all("lat" in st and "lon" in st for st in route["stations"]), r["id"]
-        assert list(route["timetable"]["calls"]) == codes, r["id"]
+        stops = [st["crs"] for st in route["stations"] if st["stop"]]
+        assert list(route["timetable"]["calls"]) == stops, r["id"]                    # passed stations have no call
+        assert route["stations"][0]["stop"] and route["stations"][-1]["stop"], r["id"]
         assert route["origin_crs"] == codes[0] and route["destination_crs"] == codes[-1], r["id"]
         assert route["geometry"]["source"] == "osm" and route["country"] == "DE", r["id"]
         times = list(route["timetable"]["calls"].values())
@@ -144,6 +146,55 @@ def test_trains_the_german_feed_stops_at_the_border_run_on_from_the_neighbours_f
     r, notes = m.continuation(to_hengelo, day, nl)        # a train the neighbour's feed starts at the border: not followed,
     assert r == to_hengelo and notes == []                  # since the next one out cannot be told from the one it becomes
 
+
+
+def _line():
+    """Kassel - Frankfurt, as the German feed has it: our ICE runs non-stop in 90 min; another ICE stops at Fulda (46 km
+    off the straight line) in 95 min, and an IC stops at Marburg and Gießen on the old line beside it in 140 min."""
+    return _zip({
+        "agency.txt": "agency_id,agency_name\nb,DB Fernverkehr AG\n",
+        "routes.txt": "route_id,agency_id,route_short_name\nr,b,ICE 20\n",
+        "calendar.txt": "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                        "s,0,0,1,0,0,0,0,20270113,20270113\n",
+        "trips.txt": "route_id,service_id,trip_id\nr,s,ice\nr,s,via_fulda\nr,s,ic\n",
+        "stops.txt": "stop_id,stop_name,stop_lat,stop_lon,parent_station\n"
+                     "K,Kassel-Wilhelmshöhe,51.313,9.447,\nF,Frankfurt(Main)Hbf,50.107,8.663,\nFU,Fulda,50.555,9.684,\n"
+                     "M,Marburg Hauptbahnhof,50.819,8.774,\nG,Gießen Bahnhof,50.579,8.663,\n",
+        "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                          "ice,10:00:00,10:00:00,K,1\nice,11:30:00,11:30:00,F,2\n"
+                          "via_fulda,12:00:00,12:00:00,K,1\nvia_fulda,12:30:00,12:32:00,FU,2\nvia_fulda,13:35:00,13:35:00,F,3\n"
+                          "ic,14:00:00,14:00:00,K,1\nic,14:50:00,14:52:00,M,2\nic,15:10:00,15:12:00,G,3\nic,16:20:00,16:20:00,F,4\n",
+    })
+
+
+def test_a_long_leg_without_a_stop_passes_the_stations_other_trains_stop_at_on_the_same_line(tmp_path, monkeypatch):
+    """The track search looks for the line near the straight line between stations: Kassel - Frankfurt runs by Fulda,
+    46 km off it, and was drawn straight. Fulda, from the fastest train that stops on the way, is passed (stop false)
+    and leads the search along the real line; the IC on the old line by Marburg and Gießen is too slow to be the same line."""
+    m = _db_routes()
+    feed = m.load(_line())
+    tables = [m.by_trip(m.stop_table(feed))]
+    r = {"names": ["Kassel-Wilhelmshöhe", "Frankfurt(Main)Hbf"], "lat": [51.313, 50.107], "lon": [9.447, 8.663], "times": ["10:00", "11:30"]}
+    out, legs = m.passing(r, tables)
+    assert legs == 1 and out["names"] == ["Kassel-Wilhelmshöhe", "Fulda", "Frankfurt(Main)Hbf"]
+    assert out["stop"] == [True, False, True] and out["times"] == ["10:00", None, "11:30"]
+    slow = {**r, "times": ["10:00", "12:20"]}                      # a train as slow as the IC: the IC's stations are on its line
+    assert m.passing(slow, tables)[0]["names"] == ["Kassel-Wilhelmshöhe", "Fulda", "Frankfurt(Main)Hbf"]   # but the fastest wins
+    short = {"names": ["Fulda", "Frankfurt(Main)Hbf"], "lat": [50.555, 50.107], "lon": [9.684, 8.663], "times": ["12:32", "13:35"]}
+    assert m.passing(short, tables) == ({**short, "stop": [True, True]}, 0)     # no train stops in between: left as it is
+    # the route file: Fulda is a station passed, with no call
+    monkeypatch.setattr(m, "ROOT", tmp_path)
+    (tmp_path / "config" / "routes").mkdir(parents=True)
+    path = m.write("ICE 20", out, [False, False, False], 190.0, pd.Timestamp("2027-01-13").date(), "test")
+    route = yaml.safe_load(path.read_text(encoding="utf-8"))["route"]
+    assert [s["stop"] for s in route["stations"]] == [True, False, True]
+    assert list(route["timetable"]["calls"]) == [route["stations"][0]["crs"], route["stations"][2]["crs"]]
+
+
+def test_flixtrain_names_read_like_the_station_boards():
+    m = _db_routes()
+    assert m.clean_name("Bremen Central Station (FlixTrain)", None) == "Bremen Hbf"
+    assert m.clean_name("Diepholz (FlixTrain)", None) == "Diepholz"
 
 # ---- roaming ----------------------------------------------------------------------------------------------------------
 

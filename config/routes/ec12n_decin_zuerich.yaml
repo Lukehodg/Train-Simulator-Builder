@@ -14,6 +14,7 @@ route:
     source: osm                 # track routed through OpenStreetMap between the stations
   abroad: [DEC, BAS, BAE, ZUE]   # stations outside Germany: German SIMs roam there
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: DEC, name: "Decin hl.n.", lat: 50.773193, lon: 14.200972, stop: true, trainshed: true}
   - {crs: BAD, name: "Bad Schandau", lat: 50.919270, lon: 14.138099, stop: true, trainshed: false}
   - {crs: DRE, name: "Dresden Hbf", lat: 51.039930, lon: 13.732932, stop: true, trainshed: true}
@@ -22,13 +23,20 @@ route:
   - {crs: LEI, name: "Leipzig Messe", lat: 51.396145, lon: 12.389278, stop: true, trainshed: false}
   - {crs: HAL, name: "Halle(Saale)Hbf", lat: 51.477510, lon: 11.987085, stop: true, trainshed: true}
   - {crs: ERF, name: "Erfurt Hbf", lat: 50.972057, lon: 11.037305, stop: true, trainshed: true}
+  - {crs: EIS, name: "Eisenach Hbf", lat: 50.976894, lon: 10.331974, stop: false, trainshed: true}
+  - {crs: BAH, name: "Bad Hersfeld", lat: 50.869766, lon: 9.716581, stop: false, trainshed: false}
   - {crs: FUL, name: "Fulda", lat: 50.554924, lon: 9.683767, stop: true, trainshed: false}
+  - {crs: FRA, name: "Frankfurt(Main)Süd", lat: 50.099330, lon: 8.686446, stop: false, trainshed: false}
   - {crs: DAR, name: "Darmstadt Hbf", lat: 49.871940, lon: 8.631148, stop: true, trainshed: true}
   - {crs: HEI, name: "Heidelberg Hbf", lat: 49.404316, lon: 8.676243, stop: true, trainshed: true}
   - {crs: KAR, name: "Karlsruhe Hbf", lat: 48.993347, lon: 8.401036, stop: true, trainshed: true}
   - {crs: BAB, name: "Baden-Baden", lat: 48.790200, lon: 8.191036, stop: true, trainshed: false}
   - {crs: OFE, name: "Offenburg", lat: 48.476498, lon: 7.946668, stop: true, trainshed: false}
+  - {crs: LAH, name: "Lahr (Schwarzw)", lat: 48.340600, lon: 7.835300, stop: false, trainshed: false}
+  - {crs: RIN, name: "Ringsheim", lat: 48.248900, lon: 7.773200, stop: false, trainshed: false}
   - {crs: FRE, name: "Freiburg Hbf", lat: 47.997460, lon: 7.840954, stop: true, trainshed: true}
+  - {crs: MUE, name: "Müllheim im Markgräflerland", lat: 47.809450, lon: 7.599056, stop: false, trainshed: false}
+  - {crs: WEI, name: "Weil am Rhein", lat: 47.593803, lon: 7.608542, stop: false, trainshed: false}
   - {crs: BAS, name: "Basel Bad Bf", lat: 47.567287, lon: 7.607805, stop: true, trainshed: false}
   - {crs: BAE, name: "Basel SBB", lat: 47.547413, lon: 7.589563, stop: true, trainshed: true}
   - {crs: ZUE, name: "Zürich HB", lat: 47.378176, lon: 8.540212, stop: true, trainshed: false}

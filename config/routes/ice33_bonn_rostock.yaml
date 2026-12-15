@@ -16,6 +16,7 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: BON, name: "Bonn-Bad Godesberg", lat: 50.683918, lon: 7.159555, stop: true, trainshed: false}
   - {crs: BO2, name: "Bonn Hbf", lat: 50.732006, lon: 7.097131, stop: true, trainshed: true}
   - {crs: KOE, name: "Köln Hbf", lat: 50.943030, lon: 6.958727, stop: true, trainshed: true}
@@ -25,10 +26,14 @@ route:
   - {crs: GEL, name: "Gelsenkirchen Hbf", lat: 51.504925, lon: 7.102206, stop: true, trainshed: true}
   - {crs: MUE, name: "Münster(Westf)Hbf", lat: 51.956700, lon: 7.634440, stop: true, trainshed: true}
   - {crs: OSN, name: "Osnabrück Hbf", lat: 52.273130, lon: 8.060825, stop: true, trainshed: true}
+  - {crs: BRE, name: "Bremen Hbf", lat: 53.081783, lon: 8.813086, stop: false, trainshed: true}
   - {crs: HAM, name: "Hamburg-Harburg", lat: 53.456886, lon: 9.991311, stop: true, trainshed: false}
   - {crs: HAB, name: "Hamburg Hbf", lat: 53.552753, lon: 10.007925, stop: true, trainshed: true}
+  - {crs: HBE, name: "Hamburg-Bergedorf", lat: 53.489857, lon: 10.205968, stop: false, trainshed: false}
+  - {crs: BUE, name: "Büchen", lat: 53.476630, lon: 10.620937, stop: false, trainshed: false}
   - {crs: SCH, name: "Schwerin Hbf", lat: 53.634700, lon: 11.407499, stop: true, trainshed: true}
-  - {crs: BUE, name: "Bützow", lat: 53.837006, lon: 11.997513, stop: true, trainshed: false}
+  - {crs: BAD, name: "Bad Kleinen", lat: 53.767460, lon: 11.466429, stop: false, trainshed: false}
+  - {crs: BUT, name: "Bützow", lat: 53.837006, lon: 11.997513, stop: true, trainshed: false}
   - {crs: ROS, name: "Rostock Hbf", lat: 54.078180, lon: 12.130724, stop: true, trainshed: true}
   timetable:
     # The calls of the train with the most stops on 07 Jan 2027 in gtfs.de's feed. Run scripts/db_routes.py again for
@@ -48,7 +53,7 @@ route:
       HAM: '16:43'
       HAB: '17:01'
       SCH: '18:05'
-      BUE: '18:35'
+      BUT: '18:35'
       ROS: '18:55'
     dwell_s: 90
   line_speed_kph:

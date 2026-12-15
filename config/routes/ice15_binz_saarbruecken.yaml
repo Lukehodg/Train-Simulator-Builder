@@ -9,6 +9,7 @@ route:
   direction: southbound
   origin_crs: OST
   destination_crs: SAA
+  sample_spacing_m: 75          # 1,008 km: kept to ~20,000 samples
   geometry:
     source: osm                 # track routed through OpenStreetMap between the stations
   # Telekom: "Auf den ICE-Strecken sind inzwischen alle Tunnel mit dem magenta Netz versorgt" (16.05.2023); the three
@@ -16,19 +17,27 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: OST, name: "Ostseebad Binz", lat: 54.404823, lon: 13.600502, stop: true, trainshed: false}
   - {crs: BER, name: "Bergen auf Rügen", lat: 54.420822, lon: 13.418737, stop: true, trainshed: false}
   - {crs: STR, name: "Stralsund Hbf", lat: 54.309105, lon: 13.077773, stop: true, trainshed: true}
   - {crs: GRE, name: "Greifswald", lat: 54.092926, lon: 13.370264, stop: true, trainshed: false}
   - {crs: ZUE, name: "Züssow", lat: 53.972990, lon: 13.549442, stop: true, trainshed: false}
   - {crs: ANK, name: "Anklam", lat: 53.855984, lon: 13.701563, stop: true, trainshed: false}
+  - {crs: PAS, name: "Pasewalk", lat: 53.515038, lon: 13.989293, stop: false, trainshed: false}
   - {crs: PRE, name: "Prenzlau", lat: 53.321613, lon: 13.866558, stop: true, trainshed: false}
   - {crs: EBE, name: "Eberswalde Hbf", lat: 52.833683, lon: 13.796950, stop: true, trainshed: true}
   - {crs: BEG, name: "Berlin Gesundbrunnen", lat: 52.548637, lon: 13.388372, stop: true, trainshed: false}
   - {crs: BEL, name: "Berlin Hbf", lat: 52.525604, lon: 13.369075, stop: true, trainshed: true}
   - {crs: BES, name: "Berlin Südkreuz", lat: 52.475502, lon: 13.365552, stop: true, trainshed: false}
+  - {crs: LUT, name: "Lutherstadt Wittenberg Hbf", lat: 51.867810, lon: 12.662285, stop: false, trainshed: true}
+  - {crs: BIT, name: "Bitterfeld", lat: 51.622860, lon: 12.316850, stop: false, trainshed: false}
   - {crs: HAL, name: "Halle(Saale)Hbf", lat: 51.477510, lon: 11.987085, stop: true, trainshed: true}
   - {crs: ERF, name: "Erfurt Hbf", lat: 50.972057, lon: 11.037305, stop: true, trainshed: true}
+  - {crs: EIS, name: "Eisenach Hbf", lat: 50.976894, lon: 10.331974, stop: false, trainshed: true}
+  - {crs: BAD, name: "Bad Hersfeld", lat: 50.869766, lon: 9.716581, stop: false, trainshed: false}
+  - {crs: FUL, name: "Fulda", lat: 50.554924, lon: 9.683767, stop: false, trainshed: false}
+  - {crs: HAN, name: "Hanau Hbf", lat: 50.121350, lon: 8.928420, stop: false, trainshed: true}
   - {crs: FRA, name: "Frankfurt(Main)Hbf", lat: 50.107160, lon: 8.663763, stop: true, trainshed: true}
   - {crs: DAR, name: "Darmstadt Hbf", lat: 49.871940, lon: 8.631148, stop: true, trainshed: true}
   - {crs: BEN, name: "Bensheim", lat: 49.680950, lon: 8.616766, stop: true, trainshed: false}

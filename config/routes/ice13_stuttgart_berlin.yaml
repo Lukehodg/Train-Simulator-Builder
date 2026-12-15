@@ -16,12 +16,15 @@ route:
   # in-tunnel coverage, for all three networks (for Vodafone and O2 on the sharing, not a statement per line).
   das_tunnels: [home]
   stations:
+  # stop: false - passed, not called at: other trains' stops on a long leg, so the track search follows the real line
   - {crs: STU, name: "Stuttgart Hbf", lat: 48.784730, lon: 9.183172, stop: true, trainshed: true}
+  - {crs: WIE, name: "Wiesloch-Walldorf", lat: 49.291054, lon: 8.664296, stop: false, trainshed: false}
   - {crs: HEI, name: "Heidelberg Hbf", lat: 49.404316, lon: 8.676243, stop: true, trainshed: true}
   - {crs: WEI, name: "Weinheim(Bergstr)Hbf", lat: 49.553330, lon: 8.665697, stop: true, trainshed: true}
   - {crs: BEN, name: "Bensheim", lat: 49.680950, lon: 8.616766, stop: true, trainshed: false}
   - {crs: DAR, name: "Darmstadt Hbf", lat: 49.871940, lon: 8.631148, stop: true, trainshed: true}
   - {crs: FRA, name: "Frankfurt(Main)Süd", lat: 50.099330, lon: 8.686446, stop: true, trainshed: false}
+  - {crs: HAN, name: "Hanau Hbf", lat: 50.121350, lon: 8.928420, stop: false, trainshed: true}
   - {crs: FUL, name: "Fulda", lat: 50.554924, lon: 9.683767, stop: true, trainshed: false}
   - {crs: KAS, name: "Kassel-Wilhelmshöhe", lat: 51.313130, lon: 9.447050, stop: true, trainshed: false}
   - {crs: GOE, name: "Göttingen", lat: 51.536720, lon: 9.925875, stop: true, trainshed: false}
