@@ -438,6 +438,7 @@ h4 { margin: var(--s4) 0 var(--s2); }
   .route-pick { min-width: 0; max-width: 42vw; font-size: var(--t-sm); }
   .brand-name span { display: none; }
   .seg.region-pick button { padding: 4px 7px; }
+  .appbar-right { flex: none; }   /* only icons are left here: the route name gives way instead, so they stay on screen */
   .scenario-pill, .prov, #btnReport, #btnExport, #btnBuilder, .appbar-right > .vr { display: none; }
   .speeds button:nth-child(2), .speeds button:nth-child(4) { display: none; }
   .clock b { font-size: var(--t-md); }

@@ -1,20 +1,24 @@
-/** Region switch (UK / USA) in the app bar. A region is a country code on the route catalogue (index.json `country`,
+/** Region switch (UK / USA / Germany) in the app bar. A region is a country code on the route catalogue (index.json `country`,
  * GB when absent). Switching opens the route last viewed in that region, else its first route. */
 import { CONFIG } from '../config'
 
-export type Region = 'GB' | 'US'
+export type Region = 'GB' | 'US' | 'DE'
 export const REGIONS: { id: Region; label: string; name: string }[] = [
   { id: 'GB', label: 'UK', name: 'United Kingdom' },
   { id: 'US', label: 'USA', name: 'United States' },
+  { id: 'DE', label: 'DE', name: 'Germany' },
 ]
 
 export interface CatalogueRoute { id: string; country?: string; [k: string]: unknown }
 
-export const regionOf = (r: { country?: string } | undefined): Region => (r?.country === 'US' ? 'US' : 'GB')
+/** A route's region: its country where the switch has it, else GB (bundles without a country are GB's). */
+export const regionOf = (r: { country?: string } | undefined): Region =>
+  REGIONS.find(x => x.id === (r?.country ?? '').toUpperCase())?.id ?? 'GB'
 
 export function normaliseRegion(s: string | null | undefined): Region | null {
   const u = (s ?? '').trim().toUpperCase()
-  return u === 'US' || u === 'USA' ? 'US' : u === 'GB' || u === 'UK' ? 'GB' : null
+  return u === 'US' || u === 'USA' ? 'US' : u === 'GB' || u === 'UK' ? 'GB'
+    : u === 'DE' || u === 'GERMANY' || u === 'DEUTSCHLAND' ? 'DE' : null
 }
 
 const KEY = (r: Region) => `tls-route-${r}`

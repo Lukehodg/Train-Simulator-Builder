@@ -107,7 +107,7 @@ export function liveCoverageShare(m: Meta): number {
 /** Whether a bundle is a Great Britain route (bundles without a country are). */
 export const isGB = (m: Meta) => ['GB', 'UK'].includes((m.route.country || 'GB').toUpperCase())
 
-export const COUNTRY_NAMES: Record<string, string> = { GB: 'United Kingdom', US: 'United States' }
+export const COUNTRY_NAMES: Record<string, string> = { GB: 'United Kingdom', US: 'United States', DE: 'Germany' }
 
 /** Whether the train has this link: a fitted mobile network (sim.cellular.fitted_networks, null = all of them) or a
  *  satellite terminal that is switched on. The same rule as fitted_links() in simulate.py and the satcom model. */
