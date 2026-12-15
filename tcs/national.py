@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from . import corrections
+from . import corrections, roaming
 from .config import Settings, load_settings
 from .model import adjustment, calibration
 from .model.cellular import cellular_observations
@@ -200,7 +200,8 @@ def tunnel_coverage(routes: list[RouteData], deep_m: float = 250.0, min_points: 
         smp = r.samples.sort_values("distance_m").reset_index(drop=True)
         tun = smp["in_tunnel"].fillna(False).to_numpy(dtype=bool)
         _, _, d_before, d_after = portals(tun, smp["distance_m"].to_numpy(dtype=float))
-        das = das_mask(set(r.settings.sim["cellular"]["tunnels"].get("das_tunnels") or []), smp["tunnel_name"].to_numpy(), smp["distance_m"].to_numpy() / 1000)
+        das = das_mask(set(r.settings.sim["cellular"]["tunnels"].get("das_tunnels") or []), smp["tunnel_name"].to_numpy(), smp["distance_m"].to_numpy() / 1000,
+                       roaming.abroad_of(smp))
         smp = smp.assign(deep=tun & (np.fmin(d_before, d_after) > deep_m), das=das, run=np.cumsum(np.r_[True, tun[1:] != tun[:-1]]))
         p = r.points.merge(smp.loc[smp["deep"], ["sample_id", "run", "tunnel_name", "distance_m"]], on="sample_id")
         for _, g in p.groupby("run"):

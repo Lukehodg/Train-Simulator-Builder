@@ -26,6 +26,9 @@ def cellular_confidence(settings: Settings, obs: pd.DataFrame, measured_sample_i
     if c.get("site_prior") is not None:        # prior from cell-site distance (the US): a prediction with infrastructure support
         sites = (obs["_prior_source"].astype(str) == "opencellid_sites").values
         conf = np.where(sites, c["site_prior"], conf)
+        # Abroad, roaming on the local masts (tcs/roaming.py): the same estimate, further from anything the network reports.
+        abroad = (obs["_prior_source"].astype(str) == "opencellid_sites_roaming").values
+        conf = np.where(abroad, c.get("roaming_prior", c["site_prior"] - 0.10), conf)
     conf = np.where(~obs["_has_prior"].values, 0.15, conf)
     calibration_mask = obs["_calibrated"].to_numpy(dtype=bool) if "_calibrated" in obs else np.zeros(len(obs), dtype=bool)
     conf = np.where(ofcom & calibration_mask, conf + c["calibrated_bonus"], conf)

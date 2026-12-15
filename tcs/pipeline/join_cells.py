@@ -5,7 +5,7 @@ import duckdb
 import numpy as np
 import pandas as pd
 
-from .. import masts
+from .. import masts, roaming
 from ..config import ROOT, Settings
 from ..sources import synthetic
 from ..sources.base import SourceUnavailable, console
@@ -72,15 +72,17 @@ def candidate_cells(settings: Settings, samples: pd.DataFrame, cells: pd.DataFra
     radius = float(ocfg.get("candidate_radius_m", 12000))
     topn = int(ocfg.get("candidates_per_sample", 5))
     con = duckdb.connect()
-    con.register("s", samples[["sample_id", "x", "y"]])
-    con.register("c", cells[["cell_key", "provider_id", "radio", "x", "y", "samples"]])
+    # Roaming cells (a local network's masts abroad, tcs/roaming.py) serve only the samples outside the home country.
+    con.register("s", samples[["sample_id", "x", "y"]].assign(abroad=roaming.abroad_of(samples)))
+    con.register("c", cells[["cell_key", "provider_id", "radio", "x", "y", "samples"]].assign(
+        roaming=cells["roaming"].fillna(False).astype(bool) if "roaming" in cells else False))
     df = con.execute(f"""
         SELECT sample_id, provider_id, cell_key, radio, samples AS observations, dist_m
         FROM (
             SELECT s.sample_id, c.provider_id, c.cell_key, c.radio, c.samples,
                    sqrt((c.x - s.x)*(c.x - s.x) + (c.y - s.y)*(c.y - s.y)) AS dist_m,
                    row_number() OVER (PARTITION BY s.sample_id, c.provider_id ORDER BY sqrt((c.x - s.x)*(c.x - s.x) + (c.y - s.y)*(c.y - s.y))) AS rn
-            FROM s JOIN c ON abs(c.x - s.x) < {radius} AND abs(c.y - s.y) < {radius}
+            FROM s JOIN c ON abs(c.x - s.x) < {radius} AND abs(c.y - s.y) < {radius} AND (s.abroad OR NOT c.roaming)
         ) WHERE rn <= {topn} AND dist_m <= {radius}
         ORDER BY sample_id, provider_id, rn
     """).df()

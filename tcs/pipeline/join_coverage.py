@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from .. import roaming
 from ..config import Settings
 from ..sources import bnetza_coverage, cell_prior, fcc_bdc, synthetic
 from ..sources.base import SourceUnavailable, console
@@ -78,7 +79,19 @@ def _site_prior(settings: Settings, bundle: RouteBundle, cells: pd.DataFrame | N
         samples = samples.copy()
         samples["urban_density"] = np.maximum(samples["urban_density"].values,
                                               urban_from_point_density(samples, live["x"].to_numpy(float), live["y"].to_numpy(float), saturate=40))
-        prior = cell_prior.site_prior(samples, live, settings.operators, settings.networks.get("site_prior"))
+        away = roaming.abroad_of(samples)
+        home_cells = live[~live["roaming"].fillna(False).astype(bool)] if "roaming" in live else live
+        parts = []
+        if (~away).any():
+            parts.append(cell_prior.site_prior(samples[~away], home_cells, settings.operators, settings.networks.get("site_prior")))
+        if away.any():
+            # Abroad the home networks roam on the local masts (and still reach their own near the border): an estimate,
+            # tagged so its confidence is lower and the viewer can say so.
+            ab = cell_prior.site_prior(samples[away], live, settings.operators, settings.networks.get("site_prior"))
+            parts.append(ab.assign(source=roaming.ROAMING_SOURCE))
+            console.log(f"abroad: {away.mean():.0%} of the route is outside {settings.country_profile.get('label', 'the country')}; "
+                        "its networks are shown roaming on the local masts there (estimate, lower confidence)")
+        prior = pd.concat(parts, ignore_index=True)
         if len(prior):
             console.log(f"coverage prior from OpenCellID site distance: {prior['provider_id'].nunique()} of {len(settings.operators)} networks "
                         "(uncalibrated estimate)")
@@ -94,8 +107,12 @@ def _site_prior(settings: Settings, bundle: RouteBundle, cells: pd.DataFrame | N
     if settings.country_profile.get("bnetza_prior") and not settings.offline:
         # Germany: which technology each network covers, from the regulator's monitoring, bounds the site-distance estimate.
         try:
-            bn = bnetza_coverage.bnetza_prior(settings, samples, settings.paths()["raw"], site=prior)
-            keep = prior[~prior["provider_id"].isin(set(bn["provider_id"]))] if prior is not None and len(prior) else None
+            home = samples[~roaming.abroad_of(samples)]       # the regulator's map stops at the border; abroad keeps the roaming estimate
+            if not len(home):
+                raise SourceUnavailable("the whole route is abroad")
+            bn = bnetza_coverage.bnetza_prior(settings, home, settings.paths()["raw"], site=prior)
+            keep = (prior[~prior["provider_id"].isin(set(bn["provider_id"])) | (prior["source"] == roaming.ROAMING_SOURCE)]
+                    if prior is not None and len(prior) else None)
             prior = pd.concat([bn] + ([keep] if keep is not None and len(keep) else []), ignore_index=True)
             console.log(f"coverage prior from the Bundesnetzagentur's Mobilfunk-Monitoring: {bn['provider_id'].nunique()} of "
                         f"{len(settings.operators)} networks")

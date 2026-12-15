@@ -3,7 +3,7 @@
 The viewer is a static website: the live feeds are fetched by the pipeline when the routes are built, not while
 someone is using it. So hosting it "with live feeds" means two pieces:
 
-- **GitHub Actions** (`.github/workflows/publish.yml`) rebuilds all 18 routes from the live feeds on the 17th of each
+- **GitHub Actions** (`.github/workflows/publish.yml`) rebuilds every route (18 GB, 44 US, 68 German) from the live feeds on the 17th of each
   month, or whenever you run it by hand, builds each route's Word + Excel evidence pack for the viewer's **Report**
   button, then publishes the result. Your API keys live only there, as GitHub secrets.
   GitHub's machines have open internet, so OpenStreetMap works and every route gets its exact track line.

@@ -484,8 +484,8 @@ def test_us_bundles_are_reused_until_their_inputs_change(tmp_path):
     (cfg / "countries" / "US" / "profile.yaml").write_text("a: 1\n")
     (cfg / "simulation.yaml").write_text("model_version: '1'\n")
     a, b = tmp_path / "a.yaml", tmp_path / "b.yaml"
-    a.write_text("route: {id: a}\n")
-    b.write_text("route: {id: b}\n")
+    a.write_text("route: {id: a, country: US}\n")
+    b.write_text("route: {id: b, country: US}\n")
     files = {"a": a, "b": b}
     now = dt.datetime(2026, 10, 8, tzinfo=dt.timezone.utc)
     name_a = bundle_store.asset_name("a", bundle_store.fingerprint(a, cfg))
@@ -495,6 +495,16 @@ def test_us_bundles_are_reused_until_their_inputs_change(tmp_path):
     assert bundle_store.plan(["a"], files, kept, now + dt.timedelta(days=200), config_dir=cfg) == (["a"], [])   # too old
     (cfg / "countries" / "US" / "profile.yaml").write_text("a: 2\n")                                       # US settings changed
     assert bundle_store.plan(["a"], files, kept, now, config_dir=cfg) == (["a"], [])
+    # a German route keeps its bundle through a US change, and not through a change to Germany's profile
+    (cfg / "countries" / "DE").mkdir()
+    (cfg / "countries" / "DE" / "profile.yaml").write_text("a: 1\n")
+    d = tmp_path / "d.yaml"
+    d.write_text("route: {id: d, country: DE}\n")
+    name_d = bundle_store.asset_name("d", bundle_store.fingerprint(d, cfg))
+    (cfg / "countries" / "US" / "profile.yaml").write_text("a: 3\n")
+    assert bundle_store.fingerprint(d, cfg) == name_d.split("--")[1].split(".")[0]
+    (cfg / "countries" / "DE" / "profile.yaml").write_text("a: 2\n")
+    assert bundle_store.fingerprint(d, cfg) != name_d.split("--")[1].split(".")[0]
 
 
 def test_overpass_waits_out_a_rate_limit(tmp_path, monkeypatch):
