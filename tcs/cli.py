@@ -506,6 +506,88 @@ def calibrate_national(measurements: Path = typer.Argument(..., help="Measuremen
     console.log(f"wrote {out}")
 
 
+@app.command()
+def train(files: list[Path] = typer.Argument(..., help="Measurement files (CSV or parquet): signal (RSRP), throughput (Mbps) or both, per network"),
+          country: str | None = typer.Option(None, help="Train on every built route of this country (GB, DE, US)"),
+          routes: str | None = typer.Option(None, help="Comma-separated route ids (instead of --country)"),
+          fmt: str = typer.Option("auto", "--format", help="auto | generic | modem_log | network_survey | global_view_4g | global_view_5g | yellow_train"),
+          columns: Path | None = typer.Option(None, help="YAML naming the columns: field -> column (timestamp, latitude, longitude, provider, "
+                                                         "rsrp_dbm, throughput_mbps, mcc, mnc, ...; throughput_unit: kbps|mbps|bps)"),
+          device: str = typer.Option("handset", help="What measured: handset (phone inside the carriage) | rooftop | edge_rail | a vehicle profile"),
+          split: str = typer.Option("auto", help="Held-out part: a date (later measurements test), blocks (every third 5 km), or auto"),
+          max_distance_m: float = typer.Option(50.0, help="Farthest a measurement may be from the track"),
+          environment: bool | None = typer.Option(None, "--environment/--no-environment", help="Also fit the rail terms (default: with 2,000+ signal points)"),
+          replace_signal: bool = typer.Option(False, help="Replace a signal calibration the country already has"),
+          dry_run: bool = typer.Option(False, help="Fit and test, but write nothing")):
+    """Train the model on real measurements: each network's signal offset (from RSRP) and capacity and throughput curve
+    (from Mbps), tested on held-out measurements and adopted only where they predict them better. Writes the country's
+    calibration file; rebuild routes (`tcs run --route <id>`) to use it."""
+    from . import train as tr
+
+    if bool(country) == bool(routes):
+        raise typer.BadParameter("name either --country or --routes")
+    ids = [x.strip() for x in routes.split(",")] if routes else tr.country_routes(country.upper())
+    known = {r["id"]: r["country"] for r in list_routes()}
+    bad = [i for i in ids if i not in known]
+    if bad or not ids:
+        raise typer.BadParameter(f"unknown route(s): {', '.join(bad)}" if bad else f"no routes in {country}")
+    if len({known[i] for i in ids}) > 1:
+        raise typer.BadParameter("routes from more than one country: train each country on its own")
+    mapping = yaml_load(columns) if columns else None
+    for f in files:
+        if not f.exists():
+            raise typer.BadParameter(f"{f} not found")
+    found, skipped = tr.collect(ids, files, fmt=fmt, mapping=mapping, device=device, max_distance_m=max_distance_m, log=console.log)
+    for rid, why in skipped.items():
+        console.log(f"[dim]{rid}: {why}")
+    if not found:
+        console.log("[red]no built route has measurements on it: build the routes first (tcs run --route <id>) or check --max-distance-m")
+        raise typer.Exit(1)
+    out = tr.output_path(found[0].settings)
+    prev = yaml_load(out) if out.exists() else {}
+    keep = bool(prev.get("calibration")) and not replace_signal
+    result = tr.train(found, how=split, environment=environment, keep_signal=keep, log=console.log)
+
+    names = {op["id"]: op.get("name", op["id"]) for op in found[0].settings.operators}
+    sig, tp = result["signal"], result["throughput"]
+    t = Table(title=f"Signal (RSRP) · {sig['points']['fit']:,} points to fit, {sig['points']['test']:,} held out")
+    for c in ("network", "offset", "held-out error now", "trained"):
+        t.add_column(c)
+    for pid, v in (sig.get("networks") or {}).items():
+        b, a = sig["before_networks"].get(pid, {}), sig["after_networks"].get(pid, {})
+        t.add_row(names.get(pid, pid), f"{v['offset_db']:+.1f} dB", f"{b.get('mae_db', '—')} dB" if b.get("points") else "—",
+                  f"{a.get('mae_db', '—')} dB" if a.get("points") else "—")
+    if sig.get("after"):
+        t.add_row("all", "", f"{sig['before']['mae_db']} dB", f"{sig['after']['mae_db']} dB")
+    console.print(t)
+    console.log(("[green]adopted" if sig["adopted"] else "[yellow]not adopted: " + sig.get("reason", "")) + " (signal)")
+    t = Table(title=f"Throughput · {tp['points']['fit']:,} usable points to fit, {tp['points']['test']:,} held out")
+    for c in ("network", "capacity now (Mbps)", "trained", "held-out bias now", "trained", "within 2x now", "trained"):
+        t.add_column(c)
+    for pid, v in (tp.get("networks") or {}).items():
+        b, a = v["before"], v["after"]
+        cap = lambda d: ", ".join(f"{k} {x:g}" for k, x in d.items())
+        t.add_row(names.get(pid, pid), cap(v["capacity_now"]), cap(v["capacity_trained"]) + ("" if v["own_fit"] else " (kept)"),
+                  f"{b['bias_pct']:+.0f}%" if b.get("points") else "—", f"{a['bias_pct']:+.0f}%" if a.get("points") else "—",
+                  f"{b['within_2x']:.0%}" if b.get("points") else "—", f"{a['within_2x']:.0%}" if a.get("points") else "—")
+    console.print(t)
+    if tp.get("curve_exponent") is not None:
+        console.log(f"throughput curve exponent {tp['curve_exponent_now']} -> {tp['curve_exponent']}")
+    console.log(("[green]adopted" if tp["adopted"] else "[yellow]not adopted: " + tp.get("reason", "")) + " (throughput)")
+    if dry_run:
+        console.log("dry run: nothing written")
+        return
+    if not (sig["adopted"] or tp["adopted"]):
+        console.log(f"nothing adopted; {out} left as it was")
+        return
+    if sig["adopted"] and (found[0].settings.sim["cellular"].get("learned_adjustment") or found[0].settings.sim["cellular"].get("measured_corrections")):
+        console.log("[yellow]the learned adjustment and measured corrections were fitted on the previous signal calibration: refit them "
+                    "(tcs learn-adjustment, tcs correct-routes)")
+    tr.write(tr.document(result, prev, files, fmt, max_distance_m), out)
+    console.log(f"wrote {out.relative_to(ROOT) if out.is_relative_to(ROOT) else out}; rebuild the routes to use it: "
+                + ", ".join(f"tcs run --route {r}" for r in result["routes"][:3]) + (" ..." if len(result["routes"]) > 3 else ""))
+
+
 @app.command("locate-masts")
 def locate_masts(measurements: Path = typer.Argument(..., help="Scanner logs naming the cell behind each reading, e.g. Global View 4G (CSV or parquet)"),
                  preset: str = typer.Option("global_view_4g"),

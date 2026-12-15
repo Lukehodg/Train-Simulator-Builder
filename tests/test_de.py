@@ -21,7 +21,8 @@ def test_de_profile_replaces_gb_inputs():
     assert [op["id"] for op in s.operators] == ["telekom", "vodafone", "o2"]
     assert [op["bnetza_id"] for op in s.operators] == ["DT", "VF", "TF"]
     assert s.country_profile["bnetza_prior"] and s.country_profile["stations"] == "route_file"
-    assert s.sim["cellular"]["national_calibration"] is None and s.sim["cellular"]["measured_corrections"] is None
+    assert s.sim["cellular"]["national_calibration"] == "config/countries/DE/calibration.yaml"   # its own, from `tcs train`, never GB's
+    assert s.sim["cellular"]["measured_corrections"] is None
     assert s.sim["presets"]["edge_rail_fleet_connect"]["fitted_networks"] == ["telekom", "vodafone", "o2"]
     assert s.terrain["source"] == "copernicus_glo30"
 
