@@ -37,6 +37,7 @@ def test_generated_db_routes_are_complete():
     for r in gen:
         route = yaml.safe_load(open(r["file"], encoding="utf-8"))["route"]
         codes = [st["crs"] for st in route["stations"]]
+        assert all(isinstance(c, str) and len(c) == 3 for c in codes), r["id"]          # never a YAML word (OFF -> false)
         assert len(set(codes)) == len(codes) and all("lat" in st and "lon" in st for st in route["stations"]), r["id"]
         assert list(route["timetable"]["calls"]) == codes, r["id"]
         assert route["origin_crs"] == codes[0] and route["destination_crs"] == codes[-1], r["id"]
@@ -60,6 +61,7 @@ def test_clean_names_read_like_the_station_boards():
     assert m.clean_name("Berlin Hbf (tief)", None) == "Berlin Hbf"
     assert m.place("Ostseebad Binz") == "binz" and m.place("Frankfurt(Main)Hbf") == "frankfurt"
     assert len(set(m.codes(["Köln Hbf", "Köln Messe/Deutz", "Köln/Bonn Flughafen"]))) == 3
+    assert m.codes(["Offenburg"]) != ["OFF"]
 
 
 def _feed():
@@ -97,6 +99,50 @@ def test_representative_train_skips_bus_replacements_and_border_points():
     assert r["times"] == ["09:05", "09:42", "10:10"]                    # departures, and the arrival at the end
     assert r["lat"][0] == pytest.approx(50.943)                       # the station's position, not platform 4's
     assert m.in_germany(np.array(r["lon"]), np.array(r["lat"])).tolist() == [True, True, False]
+
+
+def _zip(files: dict[str, str]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for n, text in files.items():
+            z.writestr(n, text)
+    return buf.getvalue()
+
+
+def _neighbour():
+    """A neighbour's feed: the same ICE running on from Arnhem to Amsterdam (calling at Oberhausen and Arnhem at the
+    German feed's times), a local train at Arnhem at the same time, and a train leaving Hengelo just after one arrives."""
+    return _zip({
+        "routes.txt": "route_id,agency_id,route_short_name,route_long_name,route_type\nice,NSI,ICE,x,2\nloc,NS,SPR,x,2\nic,NSI,IC,x,2\n",
+        "trips.txt": "route_id,service_id,trip_id\nice,wk,t1\nloc,wk,t2\nic,wk,t3\nice,we,t4\n",
+        "calendar_dates.txt": "service_id,date,exception_type\nwk,20270113,1\nwe,20270116,1\n",
+        "stops.txt": "stop_id,stop_name,stop_lat,stop_lon,parent_station\nob,Oberhausen Hbf,51.475,6.851,\nar,Arnhem Centraal,51.985,5.899,\n"
+                     "ut,Utrecht Centraal,52.089,5.110,\nam,Amsterdam Centraal,52.379,4.900,\nhg,Hengelo,52.262,6.794,\n"
+                     "ap,Apeldoorn,52.209,5.970,\n",
+        "stop_times.txt": "trip_id,arrival_time,departure_time,stop_id,stop_sequence\n"
+                          "t1,10:00:00,10:01:00,ob,1\nt1,11:00:00,11:02:00,ar,2\nt1,11:30:00,11:31:00,ut,3\nt1,12:00:00,12:00:00,am,4\n"
+                          "t2,11:00:00,11:01:00,ar,1\nt2,11:20:00,11:20:00,ap,2\n"
+                          "t3,14:10:00,14:12:00,hg,1\nt3,14:40:00,14:41:00,ap,2\nt3,15:30:00,15:30:00,am,3\n"
+                          "t4,10:00:00,10:01:00,ob,1\nt4,11:00:00,11:02:00,ar,2\nt4,11:30:00,11:31:00,ut,3\nt4,13:00:00,13:00:00,am,4\n",
+    })
+
+
+def test_trains_the_german_feed_stops_at_the_border_run_on_from_the_neighbours_feed():
+    m = _db_routes()
+    day = pd.Timestamp("2027-01-13").date()
+    nl = {"NL": m.foreign_feed(_neighbour(), {"agencies": {"NSI"}})}
+    to_arnhem = {"names": ["Köln Hbf", "Oberhausen Hbf", "Arnhem Centraal"], "lat": [50.943, 51.475, 51.985], "lon": [6.959, 6.851, 5.899],
+                 "times": ["09:00", "10:01", "11:00"]}
+    r, notes = m.continuation(to_arnhem, day, nl)
+    assert r["names"] == ["Köln Hbf", "Oberhausen Hbf", "Arnhem Centraal", "Utrecht Centraal", "Amsterdam Centraal"]
+    assert r["times"] == ["09:00", "10:01", "11:02", "11:31", "12:00"]       # Arnhem is now a departure; Saturday's train is not taken
+    assert len(notes) == 1 and notes[0].startswith("on to Amsterdam Centraal")
+    late = {**to_arnhem, "times": ["09:00", "10:09", "11:08"]}                # another train: no match, and the local is no ICE
+    assert m.continuation(late, day, nl)[0]["names"] == to_arnhem["names"]
+    to_hengelo = {"names": ["Berlin Hbf", "Bad Bentheim", "Hengelo"], "lat": [52.525, 52.307, 52.262], "lon": [13.369, 7.159, 6.794],
+                  "times": ["10:00", "13:40", "13:55"]}
+    r, notes = m.continuation(to_hengelo, day, nl)        # a train the neighbour's feed starts at the border: not followed,
+    assert r == to_hengelo and notes == []                  # since the next one out cannot be told from the one it becomes
 
 
 # ---- roaming ----------------------------------------------------------------------------------------------------------

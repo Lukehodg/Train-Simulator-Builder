@@ -225,8 +225,30 @@ Routes with `country: US` swap four feeds; everything else (OpenCellID, Copernic
 - **Networks:** AT&T, Verizon and T-Mobile (UScellular's network included under T-Mobile), each with the PLMNs it uses
   across MCCs 310-316. The OpenCellID bulk files for those MCCs are downloaded once and shared by every US route.
 
+## 9. Germany (`config/countries/DE`)
+
+Routes with `country: DE` run on Telekom, Vodafone and O2 (OpenCellID by their German network codes, MCC 262).
+
+- **Coverage prior: Bundesnetzagentur Mobilfunk-Monitoring** (`tcs/sources/bnetza_coverage.py`): each network's own
+  2G, 4G and 5G coverage per 100 m cell, read from the public map's tiles, sets the band the OpenCellID site-distance
+  estimate may move in. Confidence 0.55 (0.40 for the site estimate alone).
+- **Timetable: gtfs.de's long-distance feed** (DELFI e.V.'s national timetable, CC BY 4.0), read by
+  `scripts/db_routes.py`, which writes one route file per DB Fernverkehr line from one real weekday train.
+- **Trains abroad:** the German feed stops many international trains at the first station abroad. The neighbours'
+  open timetables carry them on where they list the same train at the same two stations at the same times: the
+  Netherlands (OVapi's GTFS from NDOV, CC0: NS International's trains), Switzerland (opentransportdata.swiss GTFS,
+  under its open data terms) and France (SNCF Voyageurs' GTFS, ODbL). No current open timetable of that kind was
+  found for Austria (ÖBB's GTFS stops at the 2026 timetable year), Denmark, Poland or the Czech Republic, so trains
+  end where the German feed ends them there.
+- **Germany's outline: BKG VG250** (© BKG (2026), dl-de/by-2-0), `config/countries/DE/boundary.geojson`: samples
+  outside it are abroad. There the networks are shown roaming on the local masts (the neighbours' OpenCellID files,
+  under `roaming` in `networks.yaml`), confidence 0.30.
+- **Tunnels: BKG DLM250** (dl-de/by-2-0) for Frankfurt–Köln's tunnel portals.
+
 ## Licences and attribution
 
 OSM (ODbL), Copernicus DEM (free, attribution), OS OpenData (OGL), Environment Agency, Welsh Government and Scottish public sector LiDAR (OGL), Ofcom data (OGL/terms of the API portal),
 OpenCellID (CC BY-SA 4.0 — ShareAlike applies to redistributed derivatives), CARTO basemaps and AWS Terrain
-Tiles (attribution). All are recorded in `data/raw/<route>/*/provenance.json` and surfaced in the app.
+Tiles (attribution); for Germany, the Bundesnetzagentur's Mobilfunk-Monitoring, BKG VG250 and DLM250 (dl-de/by-2-0),
+DELFI's timetable via gtfs.de (CC BY 4.0), and for trains abroad OVapi (CC0), opentransportdata.swiss (its terms) and
+SNCF Voyageurs (ODbL). All are recorded in `data/raw/<route>/*/provenance.json` and surfaced in the app.

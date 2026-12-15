@@ -135,8 +135,11 @@ from the train with the most stops on an ordinary weekday (Tuesday to Thursday, 
 stations with their positions, its calling times, and a sample spacing that keeps it to ~20,000 samples. Trains
 partly replaced by buses and the feed's border timing points are left out; the car shuttle to Sylt is skipped. The
 track is routed through OpenStreetMap between the stations. Station codes in these files are labels, not DS100 codes.
-The feed stops many cross-border trains at the first station abroad (Arnhem, Hengelo, Strasbourg, Passau for Vienna),
-so those routes end there for now. Run the script again for a later timetable.
+The German feed stops many international trains at the first station abroad; where the neighbour's open timetable lists
+the same train (same two stations, same times, same day) it carries it on to where it really ends: Amsterdam (NS
+International, via OVapi), Zürich (opentransportdata.swiss) and Paris and Marseille (SNCF). Trains into Austria,
+Denmark, Poland and the Czech Republic, and those the Swiss feed starts afresh at Basel, still end where the German feed
+ends them (Salzburg, Padborg, Rzepin, Děčín, Basel). Run the script again for a later timetable.
 
 **Abroad.** Germany's outline (BKG VG250, `boundary.geojson`) marks the samples outside it. There, the
 Bundesnetzagentur's map does not apply and the German SIMs roam on the local networks, so each German network is shown

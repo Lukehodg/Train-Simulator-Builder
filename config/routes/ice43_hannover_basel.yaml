@@ -34,7 +34,7 @@ route:
   - {crs: MAN, name: "Mannheim Hbf", lat: 49.479748, lon: 8.469936, stop: true, trainshed: true}
   - {crs: KAR, name: "Karlsruhe Hbf", lat: 48.993347, lon: 8.401036, stop: true, trainshed: true}
   - {crs: BAB, name: "Baden-Baden", lat: 48.790200, lon: 8.191036, stop: true, trainshed: false}
-  - {crs: OFF, name: "Offenburg", lat: 48.476498, lon: 7.946668, stop: true, trainshed: false}
+  - {crs: OFE, name: "Offenburg", lat: 48.476498, lon: 7.946668, stop: true, trainshed: false}
   - {crs: FRE, name: "Freiburg Hbf", lat: 47.997460, lon: 7.840954, stop: true, trainshed: true}
   - {crs: BAS, name: "Basel Bad Bf", lat: 47.567287, lon: 7.607805, stop: true, trainshed: false}
   - {crs: BAE, name: "Basel SBB", lat: 47.547413, lon: 7.589563, stop: true, trainshed: true}
@@ -61,7 +61,7 @@ route:
       MAN: '10:37'
       KAR: '11:02'
       BAB: '11:16'
-      OFF: '11:32'
+      OFE: '11:32'
       FRE: '12:05'
       BAS: '12:39'
       BAE: '12:47'

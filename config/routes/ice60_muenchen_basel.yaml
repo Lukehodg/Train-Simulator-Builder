@@ -27,7 +27,7 @@ route:
   - {crs: KAR, name: "Karlsruhe-Durlach", lat: 49.002250, lon: 8.462759, stop: true, trainshed: false}
   - {crs: KAL, name: "Karlsruhe Hbf", lat: 48.993347, lon: 8.401036, stop: true, trainshed: true}
   - {crs: BAD, name: "Baden-Baden", lat: 48.790200, lon: 8.191036, stop: true, trainshed: false}
-  - {crs: OFF, name: "Offenburg", lat: 48.476498, lon: 7.946668, stop: true, trainshed: false}
+  - {crs: OFE, name: "Offenburg", lat: 48.476498, lon: 7.946668, stop: true, trainshed: false}
   - {crs: FRE, name: "Freiburg Hbf", lat: 47.997460, lon: 7.840954, stop: true, trainshed: true}
   - {crs: MUI, name: "Müllheim im Markgräflerland", lat: 47.809450, lon: 7.599056, stop: true, trainshed: false}
   - {crs: WEI, name: "Weil am Rhein", lat: 47.593803, lon: 7.608542, stop: true, trainshed: false}
@@ -49,7 +49,7 @@ route:
       KAR: '19:51'
       KAL: '20:04'
       BAD: '20:27'
-      OFF: '20:56'
+      OFE: '20:56'
       FRE: '21:35'
       MUI: '21:58'
       WEI: '22:13'
