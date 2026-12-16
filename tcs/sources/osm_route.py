@@ -30,6 +30,7 @@ WIDER_CORRIDOR = 2.5          # second try, as a multiple of the corridor, when 
 # Champagne-Ardenne TGV, 31 km off. With more than LEG_RETRY_MAX stretches of such legs the whole route is asked again.
 LEG_SPREAD = 0.5
 LEG_MAX_OFF_M = 45_000
+LEG_LOOKS = ((LEG_SPREAD, LEG_MAX_OFF_M), (0.8, 60_000))    # a leg still without a path is looked at once more, wider
 LEG_RETRY_MAX = 8
 # It takes crossovers, spurs and sidings too (not yards), at LOOSE_PENALTY: where two lines are mapped as joined only
 # through a crossover at a junction station, a path through it beats a straight line.
@@ -81,28 +82,42 @@ def _overpass(query: str, raw_dir: Path, name: str, url: str | None, offline: bo
             path = http_get(endpoints[k % len(endpoints)], raw_dir=raw_dir, name=name, data={"data": query}, ext="json",
                             timeout=timeout + 30, offline=offline, cache_key=f"overpass|{query}", ttl_days=OVERPASS_TTL_DAYS,
                             stale_ok=wait is None)
+            doc = _answer(path, name)
             break
         except SourceUnavailable as exc:
-            if wait is None or offline or not BUSY.search(str(exc)):
+            kept = False
+            # A server that sends a broken answer is asked no differently from a busy one: the next one in turn is
+            # asked after the pause. (overpass.private.coffee sent an HTML page for most second looks on 16 Dec 2026,
+            # and those legs stayed straight while the other two servers had the track.)
+            if wait is None or offline or not (isinstance(exc, _BadAnswer) or BUSY.search(str(exc))):
                 raise
-            console.log(f"[yellow]Overpass is busy ({str(exc)[:80]}); asking again in {wait:.0f} s")
+            what = "sent a broken answer" if isinstance(exc, _BadAnswer) else "is busy"
+            console.log(f"[yellow]Overpass {what} ({str(exc)[:80]}); asking again in {wait:.0f} s")
             time.sleep(wait + random.uniform(0, wait / 2))
-    # A busy Overpass server answers 200 with an HTML error page, or with JSON whose `remark` says the query timed out
-    # and whose elements are cut short. Neither is the railway: drop it from the cache so the next run asks again.
-    try:
-        with open(path, "r", encoding="utf-8") as fh:
-            doc = json.load(fh)
-    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
-        path.unlink(missing_ok=True)
-        raise SourceUnavailable(f"Overpass sent something other than JSON for {name} ({exc.__class__.__name__})") from exc
-    remark = str(doc.get("remark", "")) if isinstance(doc, dict) else ""
-    if not isinstance(doc, dict) or re.search(r"runtime error|timed out|out of memory", remark, re.I):
-        path.unlink(missing_ok=True)
-        raise SourceUnavailable(f"Overpass could not finish the {name} query: {remark[:160] or 'unexpected answer'}")
     kinds = [e.get("type") for e in doc.get("elements", []) if isinstance(e, dict)]
     host = source if source == "cache" else re.sub(r"^https?://([^/]+).*", r"\1", source)
     console.log(f"[dim]{name}[/dim]: {kinds.count('way')} ways, {kinds.count('node')} nodes from {host}")
     return {**doc, "_from": source}
+
+
+class _BadAnswer(SourceUnavailable):
+    """An Overpass answer that is not the railway asked for."""
+
+
+def _answer(path: Path, name: str) -> dict:
+    """The Overpass answer kept at path. A busy server answers 200 with an HTML error page, or with JSON whose `remark`
+    says the query timed out and whose elements are cut short. Neither is the railway: it is dropped from the cache."""
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        Path(path).unlink(missing_ok=True)
+        raise _BadAnswer(f"Overpass sent something other than JSON for {name} ({exc.__class__.__name__})") from exc
+    remark = str(doc.get("remark", "")) if isinstance(doc, dict) else ""
+    if not isinstance(doc, dict) or re.search(r"runtime error|timed out|out of memory", remark, re.I):
+        Path(path).unlink(missing_ok=True)
+        raise _BadAnswer(f"Overpass could not finish the {name} query: {remark[:160] or 'unexpected answer'}")
+    return doc
 
 
 def fetch_stations(crs_codes: list[str], country: str, raw_dir: Path, *, overpass_url: str | None, offline: bool, timeout: int) -> pd.DataFrame:
@@ -157,7 +172,8 @@ def _ring_string(shape, proj: Projector) -> str:
     return " ".join(f"{a:.5f} {b:.5f}" for a, b in zip(lat, lon))
 
 
-def _leg_shape(a: tuple[float, float], b: tuple[float, float], corridor_m: float):
+def _leg_shape(a: tuple[float, float], b: tuple[float, float], corridor_m: float, spread: float = LEG_SPREAD,
+               max_off: float = LEG_MAX_OFF_M):
     """Where the track between two stations (metric x/y) is looked for the second time: the corridor round the straight
     leg, and an ellipse with the stations at its ends (see LEG_SPREAD)."""
     from shapely import affinity
@@ -167,7 +183,7 @@ def _leg_shape(a: tuple[float, float], b: tuple[float, float], corridor_m: float
     length = float(np.hypot(bx - ax, by - ay))
     if length <= 0:
         return Point(a).buffer(corridor_m * WIDER_CORRIDOR, quad_segs=8)
-    half = min(max(LEG_SPREAD * length, corridor_m * WIDER_CORRIDOR), LEG_MAX_OFF_M)
+    half = min(max(spread * length, corridor_m * WIDER_CORRIDOR), max_off)
     ellipse = affinity.scale(Point(0, 0).buffer(1.0, quad_segs=16), length / 2, half, origin=(0, 0))
     ellipse = affinity.rotate(ellipse, math.atan2(by - ay, bx - ax), origin=(0, 0), use_radians=True)
     ellipse = affinity.translate(ellipse, (ax + bx) / 2, (ay + by) / 2)
@@ -271,40 +287,49 @@ def fetch_route(crs_codes: list[str], country: str, raw_dir: Path, *, corridor_m
     if straight:
         # The corridor is a band around the straight station-to-station chain, so a line that swings far off it between
         # two stations (round a hill, an estuary) is clipped away; and an answer can come back with a line missing. Look
-        # again round those legs, wider, more loosely, and asking another server first.
+        # again round those legs, wider, more loosely, and asking another server first; then once more, wider still.
         first = list(straight)
         after = OVERPASS_ENDPOINTS.index(source) + 1 if source in OVERPASS_ENDPOINTS else 0
-        runs: list[list[int]] = []
-        for i in first:
-            if runs and runs[-1][-1] == i - 1:
-                runs[-1].append(i)
-            else:
-                runs.append([i])
         xy = [proj.to_xy(lo, la) for lo, la in zip(stations["lon"], stations["lat"])]
-        if len(runs) > LEG_RETRY_MAX:
-            asks = [(polys(corridor_m * WIDER_CORRIDOR), False)]
-        else:
-            asks = []
-            for run in runs:
-                shape = _leg_shape(xy[run[0]], xy[run[0] + 1], corridor_m)
-                for i in run[1:]:
-                    shape = shape.union(_leg_shape(xy[i], xy[i + 1], corridor_m))
-                asks.append(([_ring_string(shape, proj)], True))
-        for j, (where, loose) in enumerate(asks):
-            try:
-                more_nodes, more_ways, _ = _rail_ways(where, raw_dir, overpass_url, offline, timeout, loose=loose, start=after + j)
-            except SourceUnavailable as exc:
-                failed.append(str(exc))
-                continue
-            nodes.update(more_nodes)
-            ways.update(more_ways)
-        if len(failed) < len(asks):
-            retry = _route(stations, proj, nodes, ways)
-            if len(retry[2]) < len(straight):
-                coords, seg_rows, straight = retry
-            found = [i for i in first if i not in straight]
-            if found:
-                console.log(f"a second look found the track for {', '.join(_leg_names(stations, found))}")
+        for spread, max_off in LEG_LOOKS:
+            if not straight:
+                break
+            runs: list[list[int]] = []
+            for i in straight:
+                if runs and runs[-1][-1] == i - 1:
+                    runs[-1].append(i)
+                else:
+                    runs.append([i])
+            if len(runs) > LEG_RETRY_MAX:
+                asks = [(polys(corridor_m * WIDER_CORRIDOR), False)]
+            else:
+                asks = []
+                for run in runs:
+                    shape = _leg_shape(xy[run[0]], xy[run[0] + 1], corridor_m, spread, max_off)
+                    for i in run[1:]:
+                        shape = shape.union(_leg_shape(xy[i], xy[i + 1], corridor_m, spread, max_off))
+                    asks.append(([_ring_string(shape, proj)], True))
+            answered = 0
+            for where, loose in asks:
+                try:
+                    more_nodes, more_ways, _ = _rail_ways(where, raw_dir, overpass_url, offline, timeout, loose=loose, start=after)
+                except SourceUnavailable as exc:
+                    failed.append(str(exc))
+                    continue
+                finally:
+                    after += 1                           # each look starts at the next server, spreading the load
+                answered += 1
+                nodes.update(more_nodes)
+                ways.update(more_ways)
+            if answered:
+                retry = _route(stations, proj, nodes, ways)
+                if len(retry[2]) < len(straight):
+                    coords, seg_rows, straight = retry
+            if len(asks) == 1 and not asks[0][1]:
+                break                                    # the whole route was asked again: no closer look after that
+        found = [i for i in first if i not in straight]
+        if found:
+            console.log(f"a second look found the track for {', '.join(_leg_names(stations, found))}")
     names = _leg_names(stations, straight)
     if straight and failed:
         warnings.append(f"no rail path for {', '.join(names)} within {corridor_m / 1000:g} km, and the wider search failed ({failed[0]})")
@@ -345,6 +370,9 @@ out skel qt;"""
                 found[el["id"]] = el                     # pieces overlap: a way in two of them is one way
     if not found:
         raise SourceUnavailable("Overpass returned no railway ways for the corridor")
+    dangling = sum(n not in nodes for w in found.values() for n in w["nodes"])
+    if dangling:
+        console.log(f"[yellow]osm_rail: the answer leaves out {dangling} of its ways' nodes")
     return nodes, found, source
 
 

@@ -241,6 +241,16 @@ Routes with `country: DE` run on Telekom, Vodafone and O2 (OpenCellID by their G
   long non-stop leg where the line runs far off the straight line between its stations, the stations the fastest
   train stopping on that leg calls at are added as passed (`stop: false`), so the OpenStreetMap track search follows
   the real line instead of drawing that leg straight.
+- **Track: OpenStreetMap via Overpass** (`tcs/sources/osm_route.py`): the railway within 8 km of the station chain,
+  routed station to station. Answers for a whole long route often come back with stretches missing (on 16 Dec 2026
+  the network round Kassel, Ingolstadt and Bremen came back in pieces), and some lines run further off the straight
+  line than any band round the whole route (Hamburg – Neumünster via Elmshorn, 23 km; Lorraine TGV – Paris, 31 km).
+  So each leg left without a rail path is asked for again on its own, in an ellipse between its stations as wide each
+  side as half the leg (20–45 km; then once more at 0.8 of it, up to 60 km), crossovers, spurs and sidings included at
+  a penalty, from another server than the one that answered first; a server that sends a broken answer is passed over
+  like a busy one. A station whose nearby track is a short piece joined to nothing else is also joined to the nearest
+  running line within 1 km. The build log names, for a leg still drawn straight, how far each station is from track
+  and how much track that is joined to.
 - **Trains abroad:** the German feed stops many international trains at the first station abroad. The neighbours'
   open timetables carry them on where they list the same train at the same two stations at the same times: the
   Netherlands (OVapi's GTFS from NDOV, CC0: NS International's trains), Switzerland (opentransportdata.swiss GTFS,

@@ -152,9 +152,12 @@ networks file), with lower confidence (0.30). On ICE lines every tunnel inside G
 coverage (`das_tunnels: [home]`, after Telekom's statement that all ICE-line tunnels are covered); tunnels abroad are not.
 
 The publish workflow builds German routes alongside the US ones, one job each, and keeps their bundles in the same
-release; its `cells` job refreshes OpenCellID's German and neighbouring files once before they start. A route built on
-the stand-in track (every Overpass server failed during its build) goes on the site but is not kept, so the next
-publish builds it again.
+release; its `cells` job refreshes OpenCellID's German and neighbouring files once before they start. A leg the track
+search finds no rail path for is looked for again on its own, in a band round it as wide as half the leg (up to 45 km
+each side, then 60 km), crossovers and sidings included, from another Overpass server than the one that answered
+first. A route built on stand-in track, all or in part (every Overpass server failed, or a leg is still drawn
+straight), goes on the site but is not kept, so the next publish builds it again; the workflow's `rebuild` input
+rebuilds named routes whatever is kept for them.
 
 ## Evidence pack (`tcs report`)
 

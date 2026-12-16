@@ -267,13 +267,31 @@ def test_overpass_error_answers_are_not_cached_as_the_railway(tmp_path, monkeypa
     from tcs.sources import osm_route
 
     cached = tmp_path / "answer.json"
-    monkeypatch.setattr(osm_route, "http_get", lambda *a, **kw: cached)
+    asked = []
+
+    def fake_get(url, **kw):
+        asked.append(url)
+        cached.write_text(body)
+        return cached
+
+    monkeypatch.setattr(osm_route, "http_get", fake_get)
+    monkeypatch.setattr(osm_route, "OVERPASS_WAITS_S", (1,))
+    monkeypatch.setattr(osm_route.time, "sleep", lambda s: None)
     for body, why in [("<html>Too many requests</html>", "other than JSON"),
                       ('{"elements": [], "remark": "runtime error: Query timed out in \\"query\\" at line 2 after 181 seconds."}', "could not finish")]:
-        cached.write_text(body)
+        asked.clear()
         with pytest.raises(base.SourceUnavailable, match=why):
             osm_route._overpass("q", tmp_path, "osm_rail", None, False, 180)
         assert not cached.exists()
+        assert asked == list(osm_route.OVERPASS_ENDPOINTS[:2])         # a broken answer: the next server is asked
+    bodies = iter(["<html>Too many requests</html>", '{"elements": []}'])
+
+    def flaky_get(url, **kw):
+        cached.write_text(next(bodies))
+        return cached
+
+    monkeypatch.setattr(osm_route, "http_get", flaky_get)
+    assert osm_route._overpass("q", tmp_path, "osm_rail", None, False, 180) == {"elements": [], "_from": osm_route.OVERPASS_ENDPOINTS[1]}
     cached.write_text('{"elements": []}')
     monkeypatch.setattr(osm_route, "_overpass", lambda *a, **kw: {"elements": []})
     with pytest.raises(base.SourceUnavailable, match="AAA"):          # no station found: a clear gap, not a KeyError
@@ -301,9 +319,9 @@ def test_a_leg_without_rail_path_is_retried_wider_then_labelled_straight(tmp_pat
     geom = osm_route.fetch_route(["AAA", "BBB", "CCC"], "GB", tmp_path)
     assert geom.straight_legs == [] and not answers and not geom.warnings
 
-    answers[:] = [split, split]                                   # nowhere to be found: drawn straight, and said so
+    answers[:] = [split, split, split]                            # nowhere to be found, twice: drawn straight, and said so
     geom = osm_route.fetch_route(["AAA", "BBB", "CCC"], "GB", tmp_path)
-    assert geom.straight_legs == ["BBB-CCC"] and "BBB-CCC" in geom.warnings[0]
+    assert geom.straight_legs == ["BBB-CCC"] and "BBB-CCC" in geom.warnings[0] and not answers
     row = _geometry_row({"geometry_source": "osm", "geometry_straight_legs": geom.straight_legs})
     assert row[2] == "partly stand-in" and "BBB–CCC" in row[1]
     assert _geometry_row({"geometry_source": "synthetic"})[2] == "synthetic stand-in"
