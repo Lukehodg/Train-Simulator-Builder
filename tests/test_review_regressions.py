@@ -161,7 +161,7 @@ def test_osm_segments_tile_the_routed_line_across_platform_hops(tmp_path, monkey
             {"type": "way", "id": 13, "nodes": [6, 7], "tags": {"railway": "rail"}}]
     stations = [("AAA", -0.10, lat0), ("BBB", -0.08, lat0 + off / 2), ("CCC", -0.05, lat0 + off)]   # B sits between both tracks
 
-    def fake_overpass(query, raw_dir, name, url, offline, timeout):
+    def fake_overpass(query, raw_dir, name, url, offline, timeout, **kw):
         if name == "osm_stations":
             return {"elements": [{"type": "node", "lat": la, "lon": lo, "tags": {"ref:crs": c, "name": c}} for c, lo, la in stations]}
         return {"elements": [{"type": "node", "id": k, "lon": lo, "lat": la} for k, (lo, la) in nodes.items()] + ways}
@@ -267,13 +267,31 @@ def test_overpass_error_answers_are_not_cached_as_the_railway(tmp_path, monkeypa
     from tcs.sources import osm_route
 
     cached = tmp_path / "answer.json"
-    monkeypatch.setattr(osm_route, "http_get", lambda *a, **kw: cached)
+    asked = []
+
+    def fake_get(url, **kw):
+        asked.append(url)
+        cached.write_text(body)
+        return cached
+
+    monkeypatch.setattr(osm_route, "http_get", fake_get)
+    monkeypatch.setattr(osm_route, "OVERPASS_WAITS_S", (1,))
+    monkeypatch.setattr(osm_route.time, "sleep", lambda s: None)
     for body, why in [("<html>Too many requests</html>", "other than JSON"),
                       ('{"elements": [], "remark": "runtime error: Query timed out in \\"query\\" at line 2 after 181 seconds."}', "could not finish")]:
-        cached.write_text(body)
+        asked.clear()
         with pytest.raises(base.SourceUnavailable, match=why):
             osm_route._overpass("q", tmp_path, "osm_rail", None, False, 180)
         assert not cached.exists()
+        assert asked == list(osm_route.OVERPASS_ENDPOINTS[:2])         # a broken answer: the next server is asked
+    bodies = iter(["<html>Too many requests</html>", '{"elements": []}'])
+
+    def flaky_get(url, **kw):
+        cached.write_text(next(bodies))
+        return cached
+
+    monkeypatch.setattr(osm_route, "http_get", flaky_get)
+    assert osm_route._overpass("q", tmp_path, "osm_rail", None, False, 180) == {"elements": [], "_from": osm_route.OVERPASS_ENDPOINTS[1]}
     cached.write_text('{"elements": []}')
     monkeypatch.setattr(osm_route, "_overpass", lambda *a, **kw: {"elements": []})
     with pytest.raises(base.SourceUnavailable, match="AAA"):          # no station found: a clear gap, not a KeyError
@@ -291,7 +309,7 @@ def test_a_leg_without_rail_path_is_retried_wider_then_labelled_straight(tmp_pat
     stations = [("AAA", -0.10, lat), ("BBB", -0.08, lat), ("CCC", -0.06, lat)]
     answers: list[list[dict]] = []
 
-    def fake_overpass(query, raw_dir, name, url, offline, timeout):
+    def fake_overpass(query, raw_dir, name, url, offline, timeout, **kw):
         if name == "osm_stations":
             return {"elements": [{"type": "node", "lat": la, "lon": lo, "tags": {"ref:crs": c, "name": c}} for c, lo, la in stations]}
         return {"elements": [{"type": "node", "id": k, "lon": lo, "lat": la} for k, (lo, la) in nodes.items()] + answers.pop(0)}
@@ -301,13 +319,78 @@ def test_a_leg_without_rail_path_is_retried_wider_then_labelled_straight(tmp_pat
     geom = osm_route.fetch_route(["AAA", "BBB", "CCC"], "GB", tmp_path)
     assert geom.straight_legs == [] and not answers and not geom.warnings
 
-    answers[:] = [split, split]                                   # nowhere to be found: drawn straight, and said so
+    answers[:] = [split, split, split]                            # nowhere to be found, twice: drawn straight, and said so
     geom = osm_route.fetch_route(["AAA", "BBB", "CCC"], "GB", tmp_path)
-    assert geom.straight_legs == ["BBB-CCC"] and "BBB-CCC" in geom.warnings[0]
+    assert geom.straight_legs == ["BBB-CCC"] and "BBB-CCC" in geom.warnings[0] and not answers
     row = _geometry_row({"geometry_source": "osm", "geometry_straight_legs": geom.straight_legs})
     assert row[2] == "partly stand-in" and "BBB–CCC" in row[1]
     assert _geometry_row({"geometry_source": "synthetic"})[2] == "synthetic stand-in"
     assert _geometry_row({"geometry_source": "osm"})[2] == "live"
+
+
+def test_a_second_look_takes_crossovers_and_asks_another_server_first(tmp_path, monkeypatch):
+    """Two lines mapped as joined only through a crossover at a junction station had no rail path (crossovers are left
+    out of the first query), and the second look went to the same server as the first."""
+    from tcs.sources import osm_route
+
+    lat = 51.5
+    nodes = {1: (-0.10, lat), 2: (-0.09, lat), 3: (-0.08, lat), 4: (-0.07, lat), 5: (-0.06, lat)}
+    split = [{"type": "way", "id": 10, "nodes": [1, 2, 3], "tags": {}}, {"type": "way", "id": 11, "nodes": [4, 5], "tags": {}}]
+    crossover = [{"type": "way", "id": 12, "nodes": [3, 4], "tags": {"service": "crossover"}}]
+    stations = pd.DataFrame([("AAA", "A", lat, -0.10), ("BBB", "B", lat, -0.08), ("CCC", "C", lat, -0.06)], columns=["crs", "name", "lat", "lon"])
+    asked = []
+
+    def fake_overpass(query, raw_dir, name, url, offline, timeout, start=0):
+        asked.append((query, start))
+        loose = '"service"!~"yard"]' in query
+        return {"elements": [{"type": "node", "id": k, "lon": lo, "lat": la} for k, (lo, la) in nodes.items()] + split + (crossover if loose else []),
+                "_from": osm_route.OVERPASS_ENDPOINTS[0]}
+
+    monkeypatch.setattr(osm_route, "_overpass", fake_overpass)
+    geom = osm_route.fetch_route(["AAA", "BBB", "CCC"], "GB", tmp_path, stations=stations)
+    assert geom.straight_legs == [] and not geom.warnings
+    assert [start for _, start in asked] == [0, 1]                       # overpass-api.de answered first: the next server
+    assert '"service"!~"yard|siding|spur|crossover"]' in asked[0][0] and '"service"!~"yard"]' in asked[1][0]
+    assert geom.segments["way_id"].tolist().count(12) == 1               # through the crossover, once
+
+
+def test_a_station_beside_a_stub_mapped_apart_is_joined_to_the_line_too(tmp_path, monkeypatch):
+    """A station's nearest track was a short piece joined to nothing (a platform track mapped apart from the running
+    line 150 m away): the station was joined to it alone, so both legs through it were drawn straight."""
+    from tcs.sources import osm_route
+
+    lat = 51.5
+    line = {k: (-0.20 + 0.01 * k, lat) for k in range(21)}                # 0.20 degrees of running line, ~14 km
+    stub = {101: (-0.101, lat + 0.0012), 102: (-0.099, lat + 0.0012)}      # ~135 m north of it, 140 m long
+    ways = [{"type": "way", "id": 1, "nodes": list(line), "tags": {}}, {"type": "way", "id": 2, "nodes": [101, 102], "tags": {}}]
+    stations = pd.DataFrame([("AAA", "A", lat, -0.20), ("BBB", "B", lat + 0.0016, -0.10), ("CCC", "C", lat, 0.0)],
+                            columns=["crs", "name", "lat", "lon"])                # B: 45 m from the stub, 180 m from the line
+
+    def fake_overpass(query, raw_dir, name, url, offline, timeout, start=0):
+        return {"elements": [{"type": "node", "id": k, "lon": lo, "lat": la} for k, (lo, la) in {**line, **stub}.items()] + ways}
+
+    monkeypatch.setattr(osm_route, "_overpass", fake_overpass)
+    geom = osm_route.fetch_route(["AAA", "BBB", "CCC"], "GB", tmp_path, stations=stations)
+    assert geom.straight_legs == []
+    assert set(geom.segments["way_id"].dropna()) == {1}                     # along the line, never onto the stub
+
+
+def test_the_second_look_round_a_leg_reaches_a_line_that_swings_far_off_it():
+    """Hamburg - Neumünster runs via Elmshorn, 23 km off the 58 km straight leg: outside the whole route's wider band
+    (20 km). The look round the leg covers it, and stays within LEG_MAX_OFF_M of a long leg."""
+    from shapely.geometry import LineString, Point
+
+    from tcs.geo import Projector, local_crs
+    from tcs.sources import osm_route
+
+    proj = Projector(local_crs(9.9, 53.8, "DE"))
+    ham, neu, elmshorn = proj.to_xy(10.0067, 53.5530), proj.to_xy(9.9806, 54.0763), proj.to_xy(9.6537, 53.7540)
+    shape = osm_route._leg_shape(ham, neu, 8000)
+    assert shape.contains(Point(elmshorn))
+    assert not LineString([ham, neu]).buffer(8000 * osm_route.WIDER_CORRIDOR).contains(Point(elmshorn))
+    far = osm_route._leg_shape((0.0, 0.0), (280_000.0, 0.0), 8000)          # Lorraine TGV - Paris: 280 km
+    assert far.contains(Point(120_000, 31_000)) and not far.contains(Point(140_000, osm_route.LEG_MAX_OFF_M + 2000))
+    assert osm_route._ring_string(shape, proj).count(" ") > 10
 
 
 def test_the_terminus_is_reached_at_its_timetabled_time():
