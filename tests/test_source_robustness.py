@@ -29,10 +29,11 @@ def test_overpass_answers_are_kept_whichever_mirror_gave_them(tmp_path, monkeypa
     monkeypatch.setattr(base.requests, "post", post)
     monkeypatch.setattr(base.time, "sleep", lambda _: None)
     monkeypatch.setattr(osm_route.time, "sleep", lambda _: None)
-    assert osm_route._overpass("q", tmp_path, "osm_rail", None, False, 10) == {"elements": [1]}
+    got = osm_route._overpass("q", tmp_path, "osm_rail", None, False, 10)
+    assert got["elements"] == [1] and got["_from"] == osm_route.OVERPASS_ENDPOINTS[1]
     asked.clear()
-    assert osm_route._overpass("q", tmp_path, "osm_rail", None, False, 10) == {"elements": [1]}
-    assert osm_route._overpass("q", tmp_path, "osm_rail", None, True, 10) == {"elements": [1]}
+    assert osm_route._overpass("q", tmp_path, "osm_rail", None, False, 10) == {"elements": [1], "_from": "cache"}
+    assert osm_route._overpass("q", tmp_path, "osm_rail", None, True, 10) == {"elements": [1], "_from": "cache"}
     assert not asked
 
 

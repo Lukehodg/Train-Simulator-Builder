@@ -524,8 +524,11 @@ def test_overpass_waits_out_a_rate_limit(tmp_path, monkeypatch):
 
     monkeypatch.setattr(osm_route, "http_get", fake_get)
     monkeypatch.setattr(osm_route.time, "sleep", lambda s: None)
-    assert osm_route._overpass("q", tmp_path, "osm_rail", None, False, 10) == {"elements": []}
+    assert osm_route._overpass("q", tmp_path, "osm_rail", None, False, 10) == {"elements": [], "_from": osm_route.OVERPASS_ENDPOINTS[2]}
     assert calls == list(osm_route.OVERPASS_ENDPOINTS)                 # busy: the next instance in turn
+    calls.clear()
+    osm_route._overpass("q2", tmp_path, "osm_rail", None, False, 10, start=1)
+    assert calls == [*osm_route.OVERPASS_ENDPOINTS[1:], osm_route.OVERPASS_ENDPOINTS[0]]   # a second look starts elsewhere
     assert osm_route.BUSY.search("osm_rail: 500 Server Error: Internal Server Error for url: https://overpass.private.coffee/api/interpreter")
     calls.clear()
     monkeypatch.setattr(osm_route, "http_get", lambda url, **kw: (_ for _ in ()).throw(SourceUnavailable("osm_rail: HTTP 400 for x")))
@@ -558,15 +561,25 @@ def test_a_bundle_built_on_stand_in_track_is_put_on_the_site_but_never_reused(tm
     assert bundle_store.built_on_standin(meta) and not bundle_store.built_on_standin(tmp_path / "missing.json")
     name = bundle_store.asset_name("r", "abcdefabcdef", standin=True)
     assert name == "r--abcdefabcdef-standin.tar.gz"
-    meta.write_text(json.dumps({"geometry_source": "osm"}))
-    assert not bundle_store.built_on_standin(meta)
+    meta.write_text(json.dumps({"geometry_source": "osm", "geometry_straight_legs": []}))
+    assert not bundle_store.built_on_standin(meta) and not bundle_store.built_on_standin(meta, "osm")
+    # in part: 14 US routes kept on 15 Dec 2026 were on the generalised NTAD line (Overpass failed), and 7 US and 15
+    # German ones had legs drawn straight; each was to be reused for six months
+    meta.write_text(json.dumps({"geometry_source": "ntad"}))
+    assert bundle_store.built_on_standin(meta, "osm")
+    meta.write_text(json.dumps({"geometry_source": "osm", "geometry_straight_legs": ["SYR-UCA", "UCA-SDY"]}))
+    assert bundle_store.built_on_standin(meta, "osm")
     route = tmp_path / "r.yaml"
-    route.write_text("route:\n  id: r\n  country: DE\n")
+    route.write_text("route:\n  id: r\n  country: DE\n  geometry:\n    source: osm\n")
+    assert bundle_store.geometry_source(route) == "osm"
     fp = bundle_store.fingerprint(route, tmp_path)
     kept = [{"name": bundle_store.asset_name("r", fp, standin=True), "createdAt": "2026-12-15T00:00:00Z"}]
     now = __import__("datetime").datetime(2026, 12, 16, tzinfo=__import__("datetime").timezone.utc)
     assert bundle_store.plan(["r"], {"r": route}, kept, now, config_dir=tmp_path) == (["r"], [])       # built again
     assert bundle_store.fallbacks(["r"], kept) == {"r": kept[0]["name"]}                               # still on the site if that fails
+    good = [{"name": bundle_store.asset_name("r", fp), "createdAt": "2026-12-15T00:00:00Z"}]
+    assert bundle_store.plan(["r"], {"r": route}, good, now, config_dir=tmp_path) == ([], [good[0]["name"]])
+    assert bundle_store.plan(["r"], {"r": route}, good, now, config_dir=tmp_path, rebuild={"r"}) == (["r"], [])   # asked for
 
 
 def test_opencellid_keeps_its_older_file_when_a_refresh_is_refused(tmp_path, monkeypatch):

@@ -7,6 +7,7 @@ the way tags we need for the obstruction model: tunnel=yes, cutting=yes, embankm
 from __future__ import annotations
 
 import json
+import math
 import random
 import re
 import time
@@ -23,6 +24,22 @@ from .base import Provenance, SourceUnavailable, cache_path, console, http_get, 
 
 DEFAULT_OVERPASS = "https://overpass-api.de/api/interpreter"
 WIDER_CORRIDOR = 2.5          # second try, as a multiple of the corridor, when a leg has no rail path
+# That second try looks round each leg without a rail path, in an ellipse with the two stations at its ends and as wide
+# each side, at its middle, as LEG_SPREAD of the leg's length (no narrower than the wider corridor, no wider than
+# LEG_MAX_OFF_M): Hamburg - Neumünster runs via Elmshorn, 23 km off the 58 km straight leg, and Lorraine TGV - Paris via
+# Champagne-Ardenne TGV, 31 km off. With more than LEG_RETRY_MAX stretches of such legs the whole route is asked again.
+LEG_SPREAD = 0.5
+LEG_MAX_OFF_M = 45_000
+LEG_RETRY_MAX = 8
+# It takes crossovers, spurs and sidings too (not yards), at LOOSE_PENALTY: where two lines are mapped as joined only
+# through a crossover at a junction station, a path through it beats a straight line.
+LOOSE_SKIP = "yard"
+LOOSE_PENALTY = 3.0
+SNAP_M = 90.0                 # a station is joined to every track node this close (each platform's track)
+# ...and, when all of those lie on a piece of track shorter than MIN_LINE_M joined to nothing else (a stub mapped apart
+# from the running lines), also to the nearest node of a longer line within SNAP_FAR_M
+MIN_LINE_M = 5_000.0
+SNAP_FAR_M = 1_000.0
 OVERPASS_ENDPOINTS = (DEFAULT_OVERPASS, "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
                       "https://overpass.private.coffee/api/interpreter")   # tried in turn while busy
 # pauses after a busy answer before asking again (plus up to half again at random): about 25 minutes in all, because
@@ -45,13 +62,18 @@ class RouteGeometry:
     straight_legs: list[str] = field(default_factory=list)   # "BWK-DUN": legs with no rail path, drawn as a straight line
 
 
-def _overpass(query: str, raw_dir: Path, name: str, url: str | None, offline: bool, timeout: int) -> dict:
+def _overpass(query: str, raw_dir: Path, name: str, url: str | None, offline: bool, timeout: int, *, start: int = 0) -> dict:
+    """The answer to an Overpass query, with the server that gave it under "_from" ("cache" when it was kept from before).
+    start: which of OVERPASS_ENDPOINTS to ask first (a second look at a leg goes to another server than the first)."""
     # overpass-api.de hands out a few query slots per address and answers 504 when it is loaded. US routes are built
     # twenty at a time from GitHub's runners, and a long route asks a dozen queries or more, so a 429 or a 504 means
     # "busy", not "no": wait (up to ~10 minutes in all), alternating with a second public instance, rather than fall
     # back to the generalised NTAD line for 3,000 km. Half of the first all-Amtrak build did (8 Oct 2026).
-    endpoints = [url] if url else list(OVERPASS_ENDPOINTS)
+    endpoints = [url] if url else list(OVERPASS_ENDPOINTS[start % len(OVERPASS_ENDPOINTS):] + OVERPASS_ENDPOINTS[:start % len(OVERPASS_ENDPOINTS)])
+    kept = cache_path(raw_dir, name, f"overpass|{query}", "json")
+    kept = kept.exists() and (offline or time.time() - kept.stat().st_mtime < OVERPASS_TTL_DAYS * 86400)
     for k, wait in enumerate([*OVERPASS_WAITS_S, None]):
+        source = "cache" if kept else endpoints[k % len(endpoints)]
         try:
             # cached by the query, not the mirror that answered it; kept 45 days so a monthly publish reuses the last
             # one's railway (the 30-day default had always just expired), and an older copy beats none when every
@@ -77,7 +99,10 @@ def _overpass(query: str, raw_dir: Path, name: str, url: str | None, offline: bo
     if not isinstance(doc, dict) or re.search(r"runtime error|timed out|out of memory", remark, re.I):
         path.unlink(missing_ok=True)
         raise SourceUnavailable(f"Overpass could not finish the {name} query: {remark[:160] or 'unexpected answer'}")
-    return doc
+    kinds = [e.get("type") for e in doc.get("elements", []) if isinstance(e, dict)]
+    host = source if source == "cache" else re.sub(r"^https?://([^/]+).*", r"\1", source)
+    console.log(f"[dim]{name}[/dim]: {kinds.count('way')} ways, {kinds.count('node')} nodes from {host}")
+    return {**doc, "_from": source}
 
 
 def fetch_stations(crs_codes: list[str], country: str, raw_dir: Path, *, overpass_url: str | None, offline: bool, timeout: int) -> pd.DataFrame:
@@ -121,10 +146,32 @@ def _corridor_poly(stations: pd.DataFrame, proj: Projector, buffer_m: float) -> 
 
 
 def _poly_string(line_xy: LineString, proj: Projector, buffer_m: float) -> str:
-    chain = line_xy.buffer(buffer_m, quad_segs=4).simplify(500)
-    ring = chain.exterior.coords if chain.geom_type == "Polygon" else max(chain.geoms, key=lambda g: g.area).exterior.coords
+    return _ring_string(line_xy.buffer(buffer_m, quad_segs=4), proj)
+
+
+def _ring_string(shape, proj: Projector) -> str:
+    """An Overpass poly: filter's "lat lon ..." for a shape in metric x/y (its largest part, without holes)."""
+    shape = shape.simplify(500)
+    ring = shape.exterior.coords if shape.geom_type == "Polygon" else max(shape.geoms, key=lambda g: g.area).exterior.coords
     lon, lat = proj.to_lonlat(np.array([c[0] for c in ring]), np.array([c[1] for c in ring]))
     return " ".join(f"{a:.5f} {b:.5f}" for a, b in zip(lat, lon))
+
+
+def _leg_shape(a: tuple[float, float], b: tuple[float, float], corridor_m: float):
+    """Where the track between two stations (metric x/y) is looked for the second time: the corridor round the straight
+    leg, and an ellipse with the stations at its ends (see LEG_SPREAD)."""
+    from shapely import affinity
+    from shapely.geometry import Point
+
+    (ax, ay), (bx, by) = a, b
+    length = float(np.hypot(bx - ax, by - ay))
+    if length <= 0:
+        return Point(a).buffer(corridor_m * WIDER_CORRIDOR, quad_segs=8)
+    half = min(max(LEG_SPREAD * length, corridor_m * WIDER_CORRIDOR), LEG_MAX_OFF_M)
+    ellipse = affinity.scale(Point(0, 0).buffer(1.0, quad_segs=16), length / 2, half, origin=(0, 0))
+    ellipse = affinity.rotate(ellipse, math.atan2(by - ay, bx - ax), origin=(0, 0), use_radians=True)
+    ellipse = affinity.translate(ellipse, (ax + bx) / 2, (ay + by) / 2)
+    return LineString([a, b]).buffer(corridor_m, quad_segs=4).union(ellipse)
 
 
 def _guide_polys(guide: np.ndarray, proj: Projector, buffer_m: float, chunk_m: float = GUIDE_CHUNK_M) -> list[str]:
@@ -211,58 +258,104 @@ def fetch_route(crs_codes: list[str], country: str, raw_dir: Path, *, corridor_m
     pieces, instead of around the straight chain between stations."""
     if stations is None:
         stations = fetch_stations(crs_codes, country, raw_dir, overpass_url=overpass_url, offline=offline, timeout=timeout)
+    stations = stations.reset_index(drop=True)
     proj = Projector(local_crs(stations["lon"].mean(), stations["lat"].mean(), country))
-    coords, seg_rows, straight = _route_in_corridor(stations, proj, corridor_m, raw_dir, overpass_url, offline, timeout, guide)
+
+    def polys(buffer_m: float) -> list[str]:
+        return [_corridor_poly(stations, proj, buffer_m)] if guide is None else _guide_polys(_stitch_guide(guide, stations, proj), proj, buffer_m)
+
+    nodes, ways, source = _rail_ways(polys(corridor_m), raw_dir, overpass_url, offline, timeout)
+    coords, seg_rows, straight = _route(stations, proj, nodes, ways)
     warnings: list[str] = []
+    failed: list[str] = []
     if straight:
         # The corridor is a band around the straight station-to-station chain, so a line that swings far off it between
-        # two stations (round a hill, an estuary) is clipped away. Ask once more with a wider band before drawing it straight.
-        wide = corridor_m * WIDER_CORRIDOR
-        try:
-            retry = _route_in_corridor(stations, proj, wide, raw_dir, overpass_url, offline, timeout, guide)
-        except SourceUnavailable as exc:
-            warnings.append(f"no rail path for {', '.join(straight)} within {corridor_m / 1000:g} km, and the wider search failed ({exc})")
+        # two stations (round a hill, an estuary) is clipped away; and an answer can come back with a line missing. Look
+        # again round those legs, wider, more loosely, and asking another server first.
+        first = list(straight)
+        after = OVERPASS_ENDPOINTS.index(source) + 1 if source in OVERPASS_ENDPOINTS else 0
+        runs: list[list[int]] = []
+        for i in first:
+            if runs and runs[-1][-1] == i - 1:
+                runs[-1].append(i)
+            else:
+                runs.append([i])
+        xy = [proj.to_xy(lo, la) for lo, la in zip(stations["lon"], stations["lat"])]
+        if len(runs) > LEG_RETRY_MAX:
+            asks = [(polys(corridor_m * WIDER_CORRIDOR), False)]
         else:
+            asks = []
+            for run in runs:
+                shape = _leg_shape(xy[run[0]], xy[run[0] + 1], corridor_m)
+                for i in run[1:]:
+                    shape = shape.union(_leg_shape(xy[i], xy[i + 1], corridor_m))
+                asks.append(([_ring_string(shape, proj)], True))
+        for j, (where, loose) in enumerate(asks):
+            try:
+                more_nodes, more_ways, _ = _rail_ways(where, raw_dir, overpass_url, offline, timeout, loose=loose, start=after + j)
+            except SourceUnavailable as exc:
+                failed.append(str(exc))
+                continue
+            nodes.update(more_nodes)
+            ways.update(more_ways)
+        if len(failed) < len(asks):
+            retry = _route(stations, proj, nodes, ways)
             if len(retry[2]) < len(straight):
                 coords, seg_rows, straight = retry
+            found = [i for i in first if i not in straight]
+            if found:
+                console.log(f"a second look found the track for {', '.join(_leg_names(stations, found))}")
+    names = _leg_names(stations, straight)
+    if straight and failed:
+        warnings.append(f"no rail path for {', '.join(names)} within {corridor_m / 1000:g} km, and the wider search failed ({failed[0]})")
     if straight:
-        warnings.append(f"no rail path found for {', '.join(straight)}; drawn as a straight line between the stations, so tunnels, "
+        warnings.append(f"no rail path found for {', '.join(names)}; drawn as a straight line between the stations, so tunnels, "
                         "cuttings and line speeds are missing there")
     line = LineString(coords)
     prov = Provenance(source="openstreetmap", url=overpass_url or DEFAULT_OVERPASS, fetched_at=now_iso(),
                       notes="ODbL. Rail network routed station-to-station; tags carried per edge.")
     return RouteGeometry(line=line, segments=pd.DataFrame(seg_rows), stations=stations, source="osm", provenance=prov, warnings=warnings,
-                         straight_legs=straight)
+                         straight_legs=names)
 
 
+def _leg_names(stations: pd.DataFrame, legs: list[int]) -> list[str]:
+    return [f"{stations.crs[i]}-{stations.crs[i + 1]}" for i in legs]
 
-def _route_in_corridor(stations: pd.DataFrame, proj: Projector, corridor_m: float, raw_dir: Path, overpass_url: str | None, offline: bool,
-                       timeout: int, guide: np.ndarray | None = None) -> tuple[list[tuple[float, float]], list[dict], list[str]]:
-    """Route station to station through the rail network inside a band of `corridor_m` around the station chain (or the
-    guide line). Returns the line's coordinates, one segment row per piece of it, and the legs that had to be drawn straight."""
-    polys = [_corridor_poly(stations, proj, corridor_m)] if guide is None else _guide_polys(_stitch_guide(guide, stations, proj), proj, corridor_m)
+
+def _rail_ways(polys: list[str], raw_dir: Path, overpass_url: str | None, offline: bool, timeout: int, *, loose: bool = False,
+               start: int = 0) -> tuple[dict[int, tuple[float, float]], dict[int, dict], str | None]:
+    """The railway inside each polygon: node positions (lon, lat), ways by id, and the server that gave the last answer.
+    loose: crossovers, spurs and sidings too."""
+    skip = LOOSE_SKIP if loose else "yard|siding|spur|crossover"
     nodes: dict[int, tuple[float, float]] = {}
     found: dict[int, dict] = {}
+    source = None
     for poly in polys:
         q = f"""[out:json][timeout:{timeout}];
-way["railway"="rail"]["service"!~"yard|siding|spur|crossover"](poly:"{poly}");
+way["railway"="rail"]["service"!~"{skip}"](poly:"{poly}");
 out body;
 >;
 out skel qt;"""
-        doc = _overpass(q, raw_dir, "osm_rail", overpass_url, offline, timeout)
+        doc = _overpass(q, raw_dir, "osm_rail", overpass_url, offline, timeout, start=start)
+        source = doc.get("_from")
         for el in doc.get("elements", []):
             if el["type"] == "node":
                 nodes[el["id"]] = (el["lon"], el["lat"])
             elif el["type"] == "way":
                 found[el["id"]] = el                     # pieces overlap: a way in two of them is one way
-    ways = list(found.values())
-    if not ways:
+    if not found:
         raise SourceUnavailable("Overpass returned no railway ways for the corridor")
+    return nodes, found, source
 
+
+def _route(stations: pd.DataFrame, proj: Projector, nodes: dict[int, tuple[float, float]], ways: dict[int, dict]
+           ) -> tuple[list[tuple[float, float]], list[dict], list[int]]:
+    """Route station to station through the rail network. Returns the line's coordinates, one segment row per piece of
+    it, and the legs (by the index of their first station) that had to be drawn straight."""
     # Graph in metric space
     G = nx.Graph()
     node_xy: dict[int, tuple[float, float]] = {}
-    for w in ways:
+    for w in ways.values():
         tags = w.get("tags", {})
         nds = [n for n in w["nodes"] if n in nodes]
         for a, b in zip(nds[:-1], nds[1:]):
@@ -277,38 +370,57 @@ out skel qt;"""
             penalty = 1.0
             if tags.get("usage") not in (None, "main", "branch"):
                 penalty = 1.3
-            if tags.get("service"):
+            if tags.get("service") in ("crossover", "spur", "siding"):
+                penalty = LOOSE_PENALTY
+            elif tags.get("service"):
                 penalty = 1.5
             G.add_edge(a, b, length=L, weight=L * penalty, way=w["id"], tags=tags)
+    if not node_xy:
+        raise SourceUnavailable("Overpass returned no railway ways for the corridor")
 
-    # Stations as virtual nodes joined to every track node within `snap_m`: on double/quad track the platforms
-    # sit on separate parallel ways, and snapping to a single node can force a detour to the next crossover.
-    xy = np.array(list(node_xy.values()))
+    # How much track each node is joined to, before the stations join pieces together.
+    piece: dict[int, int] = {}
+    for k, comp in enumerate(nx.connected_components(G)):
+        piece.update(dict.fromkeys(comp, k))
+    piece_m = np.zeros(max(piece.values()) + 1)
+    for a, b, L in G.edges(data="length"):
+        piece_m[piece[a]] += L
     ids = np.array(list(node_xy.keys()))
-    snap_m = 90.0
-    virtual = []
-    for k, s in stations.iterrows():
+    xy = np.array(list(node_xy.values()))
+    on_line = piece_m[[piece[int(n)] for n in ids]] >= MIN_LINE_M
+
+    # Stations as virtual nodes joined to every track node within SNAP_M: on double/quad track the platforms sit on
+    # separate parallel ways, and snapping to a single node can force a detour to the next crossover.
+    virtual, nearest = [], []
+    for _, s in stations.iterrows():
         sx, sy = proj.to_xy(s["lon"], s["lat"])
         d = np.hypot(xy[:, 0] - sx, xy[:, 1] - sy)
-        near = np.where(d <= snap_m)[0]
-        if len(near) == 0:
-            near = np.array([int(np.argmin(d))])
+        near = list(np.where(d <= SNAP_M)[0])
+        if not on_line[near].any():
+            far = np.where(on_line & (d <= SNAP_FAR_M))[0]
+            if len(far):
+                near.append(int(far[np.argmin(d[far])]))
+            elif not near:
+                near = [int(np.argmin(d))]
         vid = f"station:{s['crs']}"
         for j in near:
             G.add_edge(vid, int(ids[j]), length=0.0, weight=float(d[j]) * 0.01, way=None, tags={})
         virtual.append(vid)
+        nearest.append((int(np.argmin(d)), float(d.min())))
 
     coords: list[tuple[float, float]] = []
     seg_rows: list[dict] = []
-    straight: list[str] = []
+    straight: list[int] = []
     for i in range(len(virtual) - 1):
         try:
             path = [n for n in nx.shortest_path(G, virtual[i], virtual[i + 1], weight="weight") if not isinstance(n, str)]
         except nx.NetworkXNoPath:
-            straight.append(f"{stations.crs[i]}-{stations.crs[i + 1]}")
-            a = int(ids[np.argmin(np.hypot(xy[:, 0] - proj.to_xy(stations.lon[i], stations.lat[i])[0], xy[:, 1] - proj.to_xy(stations.lon[i], stations.lat[i])[1]))])
-            b = int(ids[np.argmin(np.hypot(xy[:, 0] - proj.to_xy(stations.lon[i + 1], stations.lat[i + 1])[0], xy[:, 1] - proj.to_xy(stations.lon[i + 1], stations.lat[i + 1])[1]))])
-            path = [a, b]
+            straight.append(i)
+            # what each end is joined to, for whoever reads the build log
+            console.log(f"[yellow]no rail path {stations.crs[i]}-{stations.crs[i + 1]}[/yellow]: " + "; ".join(
+                f"{stations.crs[k]} has track {nearest[k][1]:.0f} m away, on {piece_m[piece[int(ids[nearest[k][0]])]] / 1000:.1f} km "
+                "of joined track" for k in (i, i + 1)))
+            path = [int(ids[nearest[i][0]]), int(ids[nearest[i + 1][0]])]
         for a, b in zip(path[:-1], path[1:]):
             tags = G.edges[a, b]["tags"] if G.has_edge(a, b) else {}
             (lon0, lat0), (lon1, lat1) = nodes[a], nodes[b]

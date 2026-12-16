@@ -27,8 +27,9 @@ name: publish
 # is stored. Building every one of them costs several thousand runner minutes, so each bundle built on main is also
 # kept as an asset of the `us-bundles` release (named before Germany joined) and reused by later publishes until its
 # route file or its country's settings change, or it is six months old (tcs/bundle_store.py). Tick "rebuild_us" to
-# rebuild them all after a code change that should reach every one. "skip_us" leaves the listed US or German routes
-# out of one publish (say, to publish sooner than the longest routes take to build); the next publish adds them back.
+# rebuild them all after a code change that should reach every one, or list some in "rebuild" to rebuild just those.
+# "skip_us" leaves the listed US or German routes out of one publish (say, to publish sooner than the longest routes
+# take to build); the next publish adds them back.
 #
 # "Run workflow" also takes a list of route ids (e.g. tpe_man_ncl) to rebuild just those. Such a run does not publish,
 # since the runner holds only those routes and publishing would drop the rest: it uploads their bundles, evidence packs
@@ -51,6 +52,10 @@ on:
         description: "US or German route ids to leave out of this publish, comma-separated (e.g. texas_eagle_lax_chi). They are added back by the next publish."
         type: string
         default: ""
+      rebuild:
+        description: "US or German route ids to rebuild in this publish, comma-separated, though a current build of them is kept (e.g. after a fix to their track)."
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -70,6 +75,7 @@ jobs:
       ROUTES: ${{ inputs.routes || '' }}
       FORCE_US: ${{ inputs.rebuild_us && 'true' || '' }}
       SKIP_US: ${{ inputs.skip_us || '' }}
+      REBUILD: ${{ inputs.rebuild || '' }}
       ON_MAIN: ${{ github.ref == 'refs/heads/main' && 'true' || '' }}
     outputs:
       us: ${{ steps.pick.outputs.us }}
@@ -125,7 +131,8 @@ jobs:
           if unknown:
               raise SystemExit(f"::error::Unknown route id(s): {', '.join(unknown)}")
           skip = {x.strip() for x in os.environ["SKIP_US"].split(",") if x.strip()}
-          unknown = sorted(skip - {r["id"] for r in routes if r["country"] != "GB"})
+          rebuild = {x.strip() for x in os.environ["REBUILD"].split(",") if x.strip()}
+          unknown = sorted((skip | rebuild) - {r["id"] for r in routes if r["country"] != "GB"})
           if unknown:
               raise SystemExit(f"::error::Not US or German route id(s): {', '.join(unknown)}")
           # Every route outside Great Britain builds in its own job (`us`, named before Germany joined); GB's need the Ofcom job.
@@ -136,7 +143,7 @@ jobs:
           if not wanted:              # a publish: reuse the US bundles kept from earlier publishes where still current
               assets = kept_bundles()
               us, reuse = bundle_store.plan(us, {r["id"]: Path(r["file"]) for r in routes}, assets, dt.datetime.now(dt.timezone.utc),
-                                            force=bool(os.environ["FORCE_US"]))
+                                            force=bool(os.environ["FORCE_US"]), rebuild=rebuild)
               fallback = bundle_store.fallbacks(us, assets)   # put back if the rebuild fails, rather than dropping the route
           with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
               fh.write(f"us={json.dumps(us)}\n")
@@ -275,9 +282,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ROUTE: ${{ matrix.route }}
         run: |
-          # a route built on stand-in track (every Overpass server failed) is kept under a name no publish reuses
+          # a route built on stand-in track, all or in part (tcs/bundle_store.py), is kept under a name no publish reuses
           name=$(python -m tcs.bundle_store name "$ROUTE" "web/public/data/$ROUTE/meta.json")
-          case "$name" in *-standin.*) echo "::warning::$ROUTE was built on stand-in track; the next publish builds it again." ;; esac
+          case "$name" in *-standin.*) echo "::warning::$ROUTE was built on stand-in track, all or in part; the next publish builds it again." ;; esac
           tar -czf "$RUNNER_TEMP/$name" -C web/public/data "$ROUTE"
           for old in $(gh release view us-bundles --json assets -q '.assets[].name' | grep "^${ROUTE}--" || true); do
             gh release delete-asset us-bundles "$old" -y
