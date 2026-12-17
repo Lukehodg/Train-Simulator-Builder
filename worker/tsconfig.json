@@ -1,0 +1,15 @@
+{
+  // Typechecks the site's Worker (npm run build in web/ runs it): Workers speak the web platform, so the WebWorker lib.
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "WebWorker"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": []
+  },
+  "include": ["index.ts"]
+}

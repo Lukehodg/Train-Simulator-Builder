@@ -102,6 +102,9 @@
     <button class="rail-btn" data-panel="layers" aria-selected="false" role="tab" aria-label="Layers">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 14 9 5 9-5"/></svg><span class="tip">Layers</span>
     </button>
+    <button class="rail-btn" data-panel="live" aria-selected="false" role="tab" aria-label="Live trains">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z"/><path d="M5 10h14M9 17l-2 4M15 17l2 4"/><circle cx="8.5" cy="13.5" r=".6"/><circle cx="15.5" cy="13.5" r=".6"/></svg><span class="tip">Live trains</span>
+    </button>
     <button class="rail-btn" data-panel="camera" aria-selected="false" role="tab" aria-label="Camera">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h4l2-3h6l2 3h4v11H3z"/><circle cx="12" cy="13" r="3.2"/></svg><span class="tip">Camera</span>
     </button>
@@ -144,6 +147,15 @@
       </div>
     </section>
 
+    <section class="panel-section" data-panel="live">
+      <h3 class="h-sec">Live trains</h3>
+      <label class="check"><input type="checkbox" id="ly_live" checked> Trains running now</label>
+      <p class="hint live-status" id="liveStatus" role="status" aria-live="polite">Looking for trains…</p>
+      <ol class="live-list" id="liveList" aria-label="Trains on this line now"></ol>
+      <p class="hint">Pick a train to follow it: the simulation moves to where it is, so the panels show the connection there.</p>
+      <p class="hint live-src" id="liveSrc"></p>
+    </section>
+
     <section class="panel-section" data-panel="camera">
       <h3 class="h-sec">Camera</h3>
       <div class="seg" id="camSeg" role="group" aria-label="Camera (C to cycle)" title="Camera (C to cycle)">
@@ -165,6 +177,10 @@
         <div class="hud-cell hud-next"><span class="lbl">Next stop</span><b id="lvNext">—</b></div>
         <div class="hud-cell hud-eta"><span class="lbl">Arrives</span><b id="lvEta">—</b></div>
         <div class="hud-cell hud-env"><span class="lbl">Environment</span><b id="lvEnv">—</b></div>
+      </div>
+      <div class="live-chip" id="liveChip" hidden>
+        <span class="live-chip-dot" aria-hidden="true"></span><span id="liveChipText"></span>
+        <button class="btn" id="liveChipStop" type="button">Stop following</button>
       </div>
       <div class="notice" id="notice" role="status" aria-live="polite" hidden>
         <span class="msg" id="noticeMsg"></span>

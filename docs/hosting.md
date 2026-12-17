@@ -1,14 +1,16 @@
 # Hosting the simulator for colleagues
 
 The viewer is a static website: the live feeds are fetched by the pipeline when the routes are built, not while
-someone is using it. So hosting it "with live feeds" means two pieces:
+someone is using it. The one exception is **Live trains** on the map (below), which asks a train-running feed every
+minute while the map is open. So hosting it "with live feeds" means two pieces:
 
 - **GitHub Actions** (`.github/workflows/publish.yml`) rebuilds every route (18 GB, 44 US, 68 German) from the live feeds on the 17th of each
   month, or whenever you run it by hand, builds each route's Word + Excel evidence pack for the viewer's **Report**
   button, then publishes the result. Your API keys live only there, as GitHub secrets.
   GitHub's machines have open internet, so OpenStreetMap works and every route gets its exact track line.
 - **Cloudflare** serves the site (a Workers static-assets site, configured in `wrangler.jsonc`; Cloudflare Pages now
-  lives inside Workers), and **Cloudflare Access** decides who can open it. Colleagues open the link,
+  lives inside Workers, plus a small script, `worker/index.ts`, that answers `/api/live` for the live trains), and
+  **Cloudflare Access** decides who can open it. Colleagues open the link,
   enter their work email and type the one-time code Cloudflare emails them. No company sign-in integration is needed.
 
 Everything below is free: Cloudflare Access for up to 50 users, and a monthly rebuild (about 5 hours) fits
@@ -68,6 +70,7 @@ In the GitHub repository: **Settings** → **Secrets and variables** → **Actio
 | `CLOUDFLARE_API_TOKEN` | the token from step 1 (Workers Scripts → Edit) |
 | `CLOUDFLARE_ACCOUNT_ID` | the Account ID from step 1 |
 | `NETWORK_RAIL_USERNAME`, `NETWORK_RAIL_PASSWORD` | optional: your Network Rail Open Data login (publicdatafeeds.networkrail.co.uk). GB routes then follow a real weekday train from the SCHEDULE feed |
+| `RTT_TOKEN` | optional: a Realtime Trains API token, for live GB trains on the map (see **Live trains** below) |
 
 Secrets are write-only: nobody, including you, can read them back from GitHub, and they never reach the site.
 
@@ -79,6 +82,30 @@ Secrets are write-only: nobody, including you, can read them back from GitHub, a
    each route used. A route with a stand-in track line, terrain or cell sites is still published and retried next
    run; one whose coverage is not live stops the publish (see the quota note below).
 4. Open the site address, sign in with your email and code, and share the address with your colleagues.
+
+## Live trains on the map
+
+The **Live trains** panel (the train icon on the left) shows the trains running on the route now, each with the
+connection the simulation predicts where it is; picking one moves the simulation to it and keeps it there.
+
+| Country | Feed | Key |
+|---|---|---|
+| United States | Amtraker (`api-v3.amtraker.com`), an unofficial feed of Amtrak, VIA Rail and Brightline train data: a GPS fix every few minutes | none: the browser asks it directly |
+| Great Britain | Realtime Trains (`data.rtt.io`), from Network Rail data: times at each station, so a train's position is worked out between its last station and its next | `RTT_TOKEN` |
+| Germany | not connected yet (Deutsche Bahn's Timetables API needs DB API Marketplace keys) | |
+
+For GB:
+
+1. Sign up at **api-portal.rtt.io** (it needs a Realtime Trains account) and create a token. The free token covers
+   the station boards this uses. Realtime Trains' terms say the token must never be put in a page; it lives only in
+   the site's Worker, which asks Realtime Trains on the page's behalf. Read their terms on commercial use.
+2. Add it to GitHub as the repository secret `RTT_TOKEN` (step 4). Each publish hands it to the site's Worker as a
+   Cloudflare secret. To use it before the next publish, add it in Cloudflare instead: **Workers & Pages** →
+   `train-link-simulator` → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, name `RTT_TOKEN`.
+
+The Worker asks up to 12 stations along the route (one call each), caches the answer for a minute, and runs only for
+`/api/*`, so the rest of the site is served as plain files. It sits behind the same Access rule as the site. Locally,
+`npm run dev` answers `/api/live` too; set `RTT_TOKEN` in your shell for GB trains.
 
 ## Running it from then on
 

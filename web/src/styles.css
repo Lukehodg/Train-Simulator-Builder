@@ -267,6 +267,30 @@ h4 { margin: var(--s4) 0 var(--s2); }
 .notice .msg .detail { display: block; margin-top: var(--s2); color: var(--faint); font: 400 var(--t-micro)/1.4 var(--mono); overflow-wrap: anywhere; }
 .notice .icon-btn { width: 24px; height: 24px; font-size: 12px; }
 
+/* Live trains: the panel's list and the chip on the map while following one */
+.live-status { margin: var(--s1) 6px var(--s2); }
+.live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.live-row { display: grid; grid-template-columns: 12px 1fr; gap: var(--s2); width: 100%; text-align: left; padding: 7px 6px; border: 1px solid transparent; border-radius: var(--r-ctl);
+  background: none; color: inherit; font: inherit; cursor: pointer; }
+.live-row:hover { background: var(--surface-3); }
+.live-row.on { border-color: var(--accent); background: var(--surface-2); }
+.live-dot { width: 10px; height: 10px; margin-top: 3px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--surface), 0 0 0 2.5px var(--line-strong); }
+.live-main { min-width: 0; font-size: var(--t-sm); line-height: 1.35; }
+.live-main b { font-weight: 600; }
+.live-main small { color: var(--muted); font-size: var(--t-micro); }
+.live-sub { display: block; color: var(--muted); font-size: var(--t-micro); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.live-sub.faint { color: var(--faint); }
+.live-sub .late { color: var(--text); font-weight: 600; }
+.live-src { font-size: var(--t-micro); color: var(--faint); }
+.live-chip { position: absolute; top: 76px; left: var(--s3); display: flex; align-items: center; gap: var(--s2); max-width: min(560px, calc(100% - 96px));
+  background: var(--surface); border: 1px solid var(--line-strong); border-left: 3px solid var(--accent); border-radius: var(--r-ctl); padding: 5px 6px 5px 10px; font-size: var(--t-sm); box-shadow: var(--shadow-1); }
+.live-chip > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-chip .btn { height: 26px; flex: none; }
+.live-chip-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; animation: live-pulse 2s ease-in-out infinite; }
+@keyframes live-pulse { 50% { opacity: .35 } }
+@media (prefers-reduced-motion: reduce) { .live-chip-dot { animation: none } }
+@media (max-width: 640px) { .live-chip > span:nth-child(2) { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; } }
+
 .maplibregl-ctrl-attrib { font-size: 10px; }
 .maplibregl-ctrl-group { border-radius: var(--r-ctl) !important; box-shadow: none !important; border: 1px solid var(--line-strong); background: var(--surface) !important; overflow: hidden; }
 .maplibregl-ctrl-group button + button { border-top: 1px solid var(--line) !important; }

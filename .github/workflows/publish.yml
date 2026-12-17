@@ -9,7 +9,8 @@ name: publish
 #   CLOUDFLARE_API_TOKEN                  a token with Account -> Workers Scripts -> Edit
 #   CLOUDFLARE_ACCOUNT_ID                 from the Cloudflare dashboard
 # and, optionally, NETWORK_RAIL_USERNAME and NETWORK_RAIL_PASSWORD (a free Network Rail Open Data account): GB routes then
-# follow a real weekday train from the SCHEDULE feed, and without them keep the calls in their route files.
+# follow a real weekday train from the SCHEDULE feed, and without them keep the calls in their route files; and RTT_TOKEN
+# (a Realtime Trains API token), which the site's Worker uses to put the GB trains running now on the map.
 #
 # Nothing is published, and the previous version stays live, if: the Ofcom API refuses a test call up front (its
 # call quota is used up), any route fails to build, or less than 90 % of any GB route's coverage is live Ofcom data.
@@ -554,4 +555,14 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx --yes wrangler@4 deploy   # uploads web/dist as configured in wrangler.jsonc
+        run: npx --yes wrangler@4 deploy   # uploads web/dist and worker/index.ts as configured in wrangler.jsonc
+
+      - name: Give the site the Realtime Trains token (live GB trains on the map)
+        if: env.ROUTES == ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          RTT_TOKEN: ${{ secrets.RTT_TOKEN }}
+        run: |
+          if [ -z "$RTT_TOKEN" ]; then echo "No RTT_TOKEN secret: the map shows no live GB trains (docs/hosting.md)."; exit 0; fi
+          printf '%s' "$RTT_TOKEN" | npx --yes wrangler@4 secret put RTT_TOKEN

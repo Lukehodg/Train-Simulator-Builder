@@ -11,6 +11,8 @@ import { poseAt } from './environment'
 // deck.gl builds one glyph atlas per font and caches it, so labels drawn before the bundled face has loaded would keep
 // the fallback for good. Use the system face until IBM Plex Sans is in, then switch (a new font name means a new atlas).
 let labelFont = 'system-ui, sans-serif'
+/** The face the map's labels use now (the bundled one once it has loaded). */
+export const labelFace = () => labelFont
 export const labelFontReady: Promise<void> = (document.fonts?.load('500 12px "IBM Plex Sans"') ?? Promise.resolve([]))
   .then(() => { labelFont = '"IBM Plex Sans", system-ui, sans-serif' }, () => {})
 

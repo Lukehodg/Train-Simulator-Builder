@@ -5,10 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && tsc --noEmit -p ../worker && vite build",
     "preview": "vite preview",
     "test:browser": "playwright test",
-    "test:inputs": "node --test tests/train-validation.test.mjs",
+    "test:inputs": "node --test tests/train-validation.test.mjs tests/live-feed.test.mjs",
     "test:parity": "node tests/route-parity.mjs"
   },
   "dependencies": {

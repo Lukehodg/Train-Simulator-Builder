@@ -26,3 +26,4 @@ aa/**/*.pdf
 aa/**/*.zip
 aa/**/*.csv
 aa/**/*.xlsx
+.wrangler/

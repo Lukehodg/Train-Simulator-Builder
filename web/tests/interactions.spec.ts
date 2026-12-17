@@ -462,3 +462,61 @@ test('the Statistics view shows how far the figures could move with the calibrat
   await page.locator('#stChart').focus()
   await expect(page.locator('#stTip')).toContainText('Range ±10.7 dB')
 })
+
+test('live trains: without a Realtime Trains token the panel says what is needed', async ({ page }) => {
+  await page.locator('.rail-btn[data-panel="live"]').click()
+  await expect(page.locator('#liveStatus')).toContainText('Realtime Trains API token')
+  await expect(page.locator('#liveList li')).toHaveCount(0)
+})
+
+test('live trains are listed with the connection where they are, and one can be followed', async ({ page }) => {
+  // a feed with two trains between the route's first two stations: one each way
+  await page.route('**/api/live?**', async route => {
+    const [a, b] = new URL(route.request().url()).searchParams.get('stations')!.split(',')
+    const at = (m: number) => new Date(Date.now() + m * 60_000).toISOString()
+    const tag = '<img id="xss-live" src="data:," onerror="window.__xss=1">'
+    return route.fulfill({ json: { status: 'ok', source: 'Realtime Trains', attribution: 'Times: Realtime Trains', fetchedAt: at(0), trains: [
+      { id: 'gb-nr:P1:2026-12-17', label: '1S10', operator: `LNER ${tag}`, origin: 'London Kings Cross', destination: `Edinburgh ${tag}`,
+        calls: [{ code: a, dep: { sch: at(-12), act: at(-10) } }, { code: b, arr: { sch: at(8), est: at(10) } }] },
+      { id: 'gb-nr:P2:2026-12-17', label: '1E99', calls: [{ code: b, dep: { sch: at(-5), act: at(-5) } }, { code: a, arr: { sch: at(15), est: at(15) } }] },
+    ] } })
+  })
+  await page.locator('.rail-btn[data-panel="live"]').click()
+  const box = page.locator('#ly_live'), status = page.locator('#liveStatus'), rows = page.locator('.live-row')
+  await box.uncheck()
+  await expect(status).toContainText('Off')
+  await box.check()                              // asks the feed again
+  await expect(status).toContainText('2 trains on this line')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.first()).toContainText('1S10')
+  await expect(rows.first()).toContainText('2 min late')
+  await expect(rows.first()).toContainText(/Wi-Fi (Excellent|Good|Usable|Poor|Outage) · \d+ Mbps · \d+ links?/)
+  await expect(page.locator('#liveSrc')).toContainText('Realtime Trains')
+  await expect(page.locator('#xss-live')).toHaveCount(0)
+  expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined()
+
+  // following the first moves the simulation to it and plays along in real time
+  const clock = async () => page.evaluate(() => { const s = (window as any).__tls.store.state; return { t: s.t, playing: s.playing, speed: s.speed } })
+  await rows.first().click()
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('#liveChip')).toBeVisible()
+  await expect(page.locator('#liveChipText')).toContainText('Following 1S10')
+  const st = await clock()
+  expect(st.playing).toBe(true)
+  expect(st.speed).toBe(1)
+  const tB = await page.evaluate(() => { const d = (window as any).__tls.store.state.data; return d.t[d.meta.stations[1].sample_id] })
+  expect(st.t).toBeGreaterThan(0)
+  expect(st.t).toBeLessThan(tB)                 // between the first two stations
+
+  // taking the clock back stops following
+  await page.locator('#scrub').fill('60000')
+  await expect(page.locator('#liveChip')).toBeHidden()
+  await expect(rows.first()).toHaveAttribute('aria-pressed', 'false')
+
+  // a train coming the other way holds the clock where it is; the chip's button stops following
+  await rows.nth(1).click()
+  await expect(page.locator('#liveChipText')).toContainText('Following 1E99')
+  expect((await clock()).playing).toBe(false)
+  await page.locator('#liveChipStop').click()
+  await expect(page.locator('#liveChip')).toBeHidden()
+})
