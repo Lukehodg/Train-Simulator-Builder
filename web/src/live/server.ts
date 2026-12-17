@@ -21,20 +21,35 @@ export function anchors(codes: string[], max = MAX_BOARDS): string[] {
   return [...new Set(out)]
 }
 
-// An RTT token is either a long-life access token or a refresh token that buys short-life access tokens.
+// An RTT token is either a long-life access token or a refresh token that buys short-life access tokens (the free
+// tokens from api-portal.rtt.io are refresh tokens: /api/get_access_token swaps one for an access token for 20 minutes).
 let exchanged: { from: string; token: string; until: number } | null = null
+let swapping: Promise<string | null> | null = null
+
+/** One swap at a time: boards asked in parallel all wait for the same new access token. */
+function swapToken(token: string, doFetch: typeof fetch, now: number): Promise<string | null> {
+  return (swapping ??= (async () => {
+    try {
+      const r = await doFetch(`${RTT_BASE}/api/get_access_token`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null)
+      const body = r?.ok ? await r.json().catch(() => null) as { token?: string; validUntil?: string } | null : null
+      if (!body?.token) return null
+      exchanged = { from: token, token: body.token, until: Date.parse(body.validUntil ?? '') || now + 10 * 60_000 }
+      return body.token
+    } finally { swapping = null }
+  })())
+}
 
 async function rttGet(path: string, token: string, doFetch: typeof fetch, now: number): Promise<Response> {
   const go = (t: string) => doFetch(`${RTT_BASE}${path}`, { headers: { authorization: `Bearer ${t}`, accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(TIMEOUT_MS) })
-  if (exchanged && exchanged.from === token && exchanged.until > now + 60_000) return go(exchanged.token)
-  const res = await go(token)
-  if (res.status !== 401) return res
-  const swap = await doFetch(`${RTT_BASE}/api/get_access_token`, { headers: { authorization: `Bearer ${token}`, accept: 'application/json', 'user-agent': UA }, signal: AbortSignal.timeout(TIMEOUT_MS) }).catch(() => null)
-  if (!swap?.ok) return res
-  const body = await swap.json().catch(() => null) as { token?: string; validUntil?: string } | null
-  if (!body?.token) return res
-  exchanged = { from: token, token: body.token, until: Date.parse(body.validUntil ?? '') || now + 10 * 60_000 }
-  return go(body.token)
+  const cached = () => (exchanged && exchanged.from === token && exchanged.until > now + 60_000 ? exchanged.token : null)
+  const used = cached()
+  const first = await go(used ?? token)
+  if (first.status !== 401) return first
+  // a refresh token, or an access token that has stopped working early (a newer swap, a revoked token): take the one
+  // another board has just bought, else swap
+  const latest = cached()
+  const fresh = latest && latest !== used ? latest : await swapToken(token, doFetch, now)
+  return fresh ? go(fresh) : first
 }
 
 const isoMinute = (ms: number) => new Date(ms).toISOString().slice(0, 16) + ':00Z'
