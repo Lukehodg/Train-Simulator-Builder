@@ -151,9 +151,14 @@
       <h3 class="h-sec">Live trains</h3>
       <label class="check"><input type="checkbox" id="ly_live" checked> Trains running now</label>
       <p class="hint live-status" id="liveStatus" role="status" aria-live="polite">Looking for trains…</p>
-      <div class="live-ops" id="liveOps" role="group" aria-label="Show trains from these operators" hidden></div>
-      <ol class="live-list" id="liveList" aria-label="Trains on this line now"></ol>
-      <p class="hint">Pick a train to follow it: the simulation moves to where it is, so the panels show the connection there.</p>
+      <p class="live-sum" id="liveSum" hidden></p>
+      <div class="live-tools" id="liveTools" hidden>
+        <label class="field live-op-field" id="liveOpField" hidden><span>Operator</span><select class="select" id="liveOp"></select></label>
+        <label class="field live-sort-field" id="liveSortField" hidden><span>Sort</span>
+          <select class="select" id="liveSort"><option value="line">Along line</option><option value="delay">Most late</option><option value="wifi">Worst Wi-Fi</option></select></label>
+      </div>
+      <div class="live-groups" id="liveList"></div>
+      <p class="hint">Pick a train to follow it: the simulation moves to where it is, and the train shows the Wi-Fi it meets next and its stops. The markers on the strip below are the same trains.</p>
       <p class="hint live-src" id="liveSrc"></p>
     </section>
 

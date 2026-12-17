@@ -13,7 +13,9 @@ const moduleUrl = (file, deps = {}) => {
 const feedUrl = moduleUrl('live/feed.ts')
 const feed = await import(feedUrl)
 const { liveFeed, anchors, MAX_BOARDS } = await import(moduleUrl('live/server.ts', { './feed': feedUrl }))
-const { placeAll, placeTrain, stationDistances } = await import(moduleUrl('live/place.ts', { './feed': feedUrl }))
+const placeUrl = moduleUrl('live/place.ts', { './feed': feedUrl })
+const { placeAll, placeTrain, stationDistances } = await import(placeUrl)
+const ahead = await import(moduleUrl('live/ahead.ts', { './feed': feedUrl, './place': placeUrl }))
 
 const NOW = Date.parse('2026-12-17T14:00:00Z')
 const iso = mins => new Date(NOW + mins * 60_000).toISOString()
@@ -193,4 +195,108 @@ test('times across a stop off this line are not interpolated', () => {
   const where = stationDistances(route)
   const t = { id: 'y', label: 'Other 7', calls: [{ code: 'AAA', seq: 0, dep: { act: iso(-10) } }, { code: 'CCC', seq: 5, arr: { est: iso(30) } }] }
   assert.equal(placeTrain(t, route, where, NOW), null)
+})
+
+// ---- one train's full calls (Realtime Trains /gb-nr/service) --------------------------------------
+const serviceBody = {
+  service: {
+    scheduleMetadata: rttService('P10001', '1P23').scheduleMetadata,
+    origin: [{ location: { description: 'Manchester Airport' } }], destination: [{ location: { description: 'Newcastle' } }],
+    locations: [
+      { location: { description: 'Huddersfield', shortCodes: ['HUD'] }, temporalData: { departure: { scheduleAdvertised: iso(-10), realtimeActual: iso(-8) } } },
+      { location: { description: 'Heaton Lodge Junction', longCodes: ['HTNLJN'] }, temporalData: { pass: { scheduleInternal: iso(-5) } } },
+      { location: { description: 'Dewsbury', shortCodes: ['DEW'] }, temporalData: { arrival: { scheduleAdvertised: iso(-2) }, departure: { scheduleAdvertised: iso(-1) } } },
+      { location: { description: 'Leeds', shortCodes: ['LDS'] }, temporalData: { arrival: { scheduleAdvertised: iso(10), realtimeForecast: iso(13) }, departure: { scheduleAdvertised: iso(14) } } },
+    ],
+  },
+}
+
+test('a Realtime Trains service gives every call in order, numbered so a gap shows', () => {
+  const t = feed.fromRttService(serviceBody, 'gb-nr:P10001:2026-12-17')
+  assert.equal(t.label, '1P23'); assert.equal(t.operator, 'TransPennine Express'); assert.equal(t.destination, 'Newcastle')
+  assert.deepEqual(t.calls.map(c => [c.code, c.seq]), [['HUD', 0], ['DEW', 2], ['LDS', 3]], 'the junction counts in the order but is not kept')
+  assert.equal(t.calls[2].arr.est, iso(13))
+  assert.equal(feed.fromRttService({ nothing: true }, 'x'), null)
+})
+
+test('the handler fetches one service for the train being followed', async () => {
+  const f = fakeFetch(u => (u.pathname === '/gb-nr/service' ? json(serviceBody) : json({}, 404)))
+  const q = new URLSearchParams({ country: 'GB', service: 'gb-nr:P10001:2026-12-17' })
+  const { status, feed: out, maxAge } = await liveFeed(q, { RTT_TOKEN: 'svc' }, f, NOW)
+  assert.equal(status, 200); assert.equal(out.status, 'ok'); assert.equal(maxAge, 60)
+  assert.equal(out.trains[0].id, 'gb-nr:P10001:2026-12-17')
+  assert.equal(f.calls.length, 1)
+  const u = new URL(f.calls[0].url)
+  assert.equal(u.searchParams.get('identity'), 'P10001'); assert.equal(u.searchParams.get('departureDate'), '2026-12-17')
+  assert.equal((await liveFeed(new URLSearchParams({ country: 'GB', service: 'P1:2026-12-17&detailed=true' }), { RTT_TOKEN: 'svc' }, f, NOW)).status, 400, 'anything but identity:date is refused')
+  assert.equal((await liveFeed(new URLSearchParams({ country: 'DE', service: 'P1:2026-12-17' }), { RTT_TOKEN: 'svc' }, f, NOW)).status, 400)
+  assert.equal((await liveFeed(q, {}, f, NOW)).feed.status, 'no_key')
+  const gone = await liveFeed(q, { RTT_TOKEN: 'svc' }, fakeFetch(() => new Response(null, { status: 404 })), NOW)
+  assert.equal(gone.feed.status, 'unavailable')
+})
+
+// ---- what a followed train meets next ---------------------------------------------------------------
+// A straight 100 km route, a sample every 100 m: AAA at 0, BBB at 50 km, CCC at 100 km. The model has Good everywhere
+// but one 100 m Poor blip at 30 km (too short to mention) and a 2 km Outage at 60 km; its own timetable runs 60 km/h.
+const AN = 1001
+const fine = {
+  n: AN, distance: Float64Array.from({ length: AN }, (_, i) => i * 100), lat: new Float64Array(AN), lon: Float64Array.from({ length: AN }, (_, i) => i * 100 / M_PER_DEG), t: Float64Array.from({ length: AN }, (_, i) => i * 6),
+  meta: { stations: ['AAA', 'BBB', 'CCC'].map((crs, k) => ({ crs, name: `Station ${crs}`, distance_m: k * 50_000, sample_id: k * 500, stop: true })), tunnels: [] },
+}
+const wifi = Uint8Array.from({ length: AN }, (_, i) => (i === 300 ? 3 : i >= 600 && i < 620 ? 4 : 1))
+const runner = { id: 'r', label: '1A01', calls: [
+  { code: 'AAA', seq: 0, dep: { sch: iso(-10), act: iso(-10) } },
+  { code: 'BBB', seq: 1, arr: { sch: iso(8), est: iso(10) }, dep: { sch: iso(10), est: iso(12) } },
+  { code: 'CCC', seq: 2, arr: { sch: iso(38), est: iso(40) } }] }
+const near = (from, to) => null, at = d => null, nameOf = c => `Station ${c}`
+
+test('the Wi-Fi ahead of a train is timed by its own times, with short blips folded away', () => {
+  const p = placeTrain(runner, fine, stationDistances(fine), NOW)
+  assert.equal(p.from, 'times'); assert.ok(Math.abs(p.dist - 25_000) < 1)
+  const a = ahead.aheadOf(p, runner.calls, fine, wifi, NOW)
+  assert.deepEqual(a.stretches.map(x => x.wc), [1, 4, 1], 'Good, the outage, Good again: the Poor blip is folded away')
+  const [, out] = a.stretches
+  assert.ok(Math.abs(out.from - 60_000) <= 100 && Math.abs(out.to - 62_000) <= 100)
+  // 25 km to BBB in 10 min, 2 min there, then 50 km in 28 min: the outage starts 10 km on, 5.6 min after leaving
+  assert.ok(Math.abs(out.start / 60 - 17.6) < 0.2, `outage at ${out.start / 60} min`)
+  assert.ok(a.until <= ahead.AHEAD_S && a.until > ahead.AHEAD_S - 60)
+  assert.equal(a.lastStop, undefined, 'still on the route at the end of the horizon')
+  assert.deepEqual(a.stops.map(s => [s.code, s.late]), [['BBB', 2], ['CCC', 2]])
+  assert.equal(ahead.nextTrouble(a), 'Outage in 18 min')
+  const lines = ahead.describeAhead(a, near, at, nameOf)
+  assert.equal(lines[0], 'Good now, for 18 min')
+  assert.match(lines[1], /^Outage in 18 min: 2\.0 km, about \d+ s$/)
+  assert.equal(lines[2], 'Then Good')
+})
+
+test('a train whose last stop here is close says so; calls past a gap are not its route', () => {
+  const late = { id: 'l', label: '1A02', calls: [
+    { code: 'BBB', seq: 4, dep: { sch: iso(-20), act: iso(-20) } }, { code: 'CCC', seq: 5, arr: { sch: iso(8), est: iso(8) } }] }
+  let p = placeTrain(late, fine, stationDistances(fine), NOW)
+  let a = ahead.aheadOf(p, late.calls, fine, wifi, NOW)
+  assert.equal(a.lastStop, 'CCC')
+  assert.ok(a.until < 9 * 60)
+  assert.equal(ahead.describeAhead(a, near, at, nameOf).at(-1), 'Last stop on this route: Station CCC')
+  // a gap in its calls between BBB and CCC: it leaves this route after BBB
+  const off = { ...runner, calls: runner.calls.map(c => (c.code === 'CCC' ? { ...c, seq: 7 } : c)) }
+  p = placeTrain(off, fine, stationDistances(fine), NOW)
+  a = ahead.aheadOf(p, off.calls, fine, wifi, NOW)
+  assert.deepEqual(a.stops.map(s => s.code), ['BBB'])
+  assert.equal(a.lastStop, 'BBB')
+  // with only some of its calls known, the line past them is timed by the simulation's own timetable
+  const few = { ...runner, calls: runner.calls.slice(0, 2) }
+  a = ahead.aheadOf(p, few.calls, fine, wifi, NOW, { complete: false })
+  assert.equal(a.lastStop, undefined)
+  assert.ok(a.until > ahead.AHEAD_S - 60, 'the forecast still covers the horizon')
+})
+
+test('describing the forecast: in an outage now, and nothing poor ahead', () => {
+  const s = (wc, from, to, start, end) => ({ wc, from, to, start, end })
+  let lines = ahead.describeAhead({ stretches: [s(4, 0, 500, 0, 20), s(0, 500, 30_000, 20, 1200)], stops: [], until: 1200 }, () => 'Box Tunnel', d => (d === 500 ? 'Corsham' : null), nameOf)
+  assert.deepEqual(lines, ['Outage now (Box Tunnel): about 20 s more', 'Then Excellent from Corsham', 'No more poor stretches in the next 20 min'])
+  assert.equal(ahead.nextTrouble({ stretches: [s(4, 0, 500, 0, 20)], stops: [], until: 20 }), 'Outage now')
+  lines = ahead.describeAhead({ stretches: [s(1, 0, 9000, 0, 300), s(0, 9000, 40_000, 300, 1200)], stops: [], until: 1200 }, near, at, nameOf)
+  assert.deepEqual(lines, ['Good now, for 5 min', 'No poor stretches in the next 20 min'])
+  assert.deepEqual(ahead.describeAhead({ stretches: [s(0, 0, 40_000, 0, 1200)], stops: [], until: 1200 }, near, at, nameOf), ['Excellent for the next 20 min'])
+  assert.equal(ahead.nextTrouble({ stretches: [s(0, 0, 40_000, 0, 1200)], stops: [], until: 1200 }), null)
 })

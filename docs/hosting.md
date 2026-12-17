@@ -104,7 +104,9 @@ For GB:
    `train-link-simulator` → **Settings** → **Variables and Secrets** → **Add** → type **Secret**, name `RTT_TOKEN`.
 
 The Worker asks up to 12 stations along the route (one call each), caches the answer for a minute, and runs only for
-`/api/*`, so the rest of the site is served as plain files. It sits behind the same Access rule as the site. Locally,
+`/api/*`, so the rest of the site is served as plain files. While someone follows a GB train it also asks for that one
+service once a minute (`/api/live?country=GB&service=…`, Realtime Trains' `/gb-nr/service`), so the train's full list of
+stops feeds its "next 20 minutes" forecast and its next stops. It sits behind the same Access rule as the site. Locally,
 `npm run dev` answers `/api/live` too; set `RTT_TOKEN` in your shell for GB trains.
 
 ## Running it from then on

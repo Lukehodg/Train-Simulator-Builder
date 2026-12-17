@@ -116,6 +116,34 @@ const rttTime = (v: unknown): LiveTime | undefined => {
   return t.sch || t.est || t.act ? t : undefined
 }
 
+/** One call from RTT temporal data: a pass-only location is a pass; cancelled and diverted calls are marked. */
+function rttCall(code: string, td: Record<string, any>, seq?: number): LiveCall {
+  const arr = rttTime(td.arrival), dep = rttTime(td.departure), pass = rttTime(td.pass)
+  const cancelled = td.displayAs === 'CANCELLED' || td.displayAs === 'DIVERTED' || (!!obj(td.arrival)?.isCancelled && !!obj(td.departure)?.isCancelled)
+  return {
+    code, arr: arr ?? pass, dep: dep ?? pass,
+    ...(pass && !arr && !dep ? { pass: true } : {}), ...(cancelled ? { cancelled: true } : {}),
+    ...(typeof td.status === 'string' ? { status: str(td.status, 20) } : {}),
+    ...(seq != null ? { seq } : {}),
+  }
+}
+
+/** A Realtime Trains /gb-nr/service answer: one train with every location it calls at or passes, in its order (`seq`
+ *  numbers them, so a gap between two of a route's stations shows where it leaves the route). Locations without a
+ *  station code (junctions) count in the order but are not kept. */
+export function fromRttService(body: unknown, id: string): LiveTrain | null {
+  const s = obj(obj(body)?.service), md = obj(s?.scheduleMetadata)
+  if (!s || !md || !Array.isArray(s.locations)) return null
+  const place = (v: unknown) => str(obj(obj(Array.isArray(v) ? v[0] : undefined)?.location)?.description)
+  const calls: LiveCall[] = []
+  s.locations.slice(0, 400).forEach((y: unknown, seq: number) => {
+    const l = obj(y), codes = obj(l?.location)?.shortCodes
+    const code = Array.isArray(codes) ? str(codes[0], 8)?.toUpperCase() : undefined
+    if (l && code && /^[A-Z0-9]{2,8}$/.test(code)) calls.push(rttCall(code, obj(l.temporalData) ?? {}, seq))
+  })
+  return { id, label: str(md.trainReportingIdentity, 8) ?? str(md.identity, 12) ?? 'Train', operator: str(obj(md.operator)?.name, 60), origin: place(s.origin), destination: place(s.destination), calls }
+}
+
 /** Realtime Trains /gb-nr/location boards, one per station: the same train turns up on several boards, and those
  *  sightings together are its calls on this route. Keeps passenger trains seen at two or more of the stations, or at
  *  one with a live status (at the platform, approaching). */
@@ -136,13 +164,7 @@ export function fromRttBoards(boards: { code: string; body: unknown }[]): LiveTr
         t = { id, label: str(md.trainReportingIdentity, 8) ?? str(md.identity, 12) ?? 'Train', operator: str(obj(md.operator)?.name, 60), origin: place(s.origin), destination: place(s.destination), calls: [] }
         byId.set(id, t)
       }
-      const arr = rttTime(td.arrival), dep = rttTime(td.departure), pass = rttTime(td.pass)
-      const cancelled = td.displayAs === 'CANCELLED' || td.displayAs === 'DIVERTED' || (!!obj(td.arrival)?.isCancelled && !!obj(td.departure)?.isCancelled)
-      t.calls.push({
-        code: b.code, arr: arr ?? pass, dep: dep ?? pass,
-        ...(pass && !arr && !dep ? { pass: true } : {}), ...(cancelled ? { cancelled: true } : {}),
-        ...(typeof td.status === 'string' ? { status: str(td.status, 20) } : {}),
-      })
+      t.calls.push(rttCall(b.code, td))
     }
   }
   const out: LiveTrain[] = []
