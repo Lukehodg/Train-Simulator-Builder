@@ -4,26 +4,31 @@
 import { esc } from '../html'
 import { LIVE_COVERAGE_MIN, isGB, linkFitted, liveCoverageShare } from '../data'
 import { capClass, WIFI_CLASSES } from '../sim/classify'
+import { USABLE_MBPS, longestRun, quantile, summarise } from '../sim/whatif'
 import type { Store } from '../state'
 import type { Accuracy, CalibrationMeta, Meta, ProviderMeta, RouteData, SimResult, Vehicle } from '../types'
+import { CAUSES, causeKey, km, mbps, netVar, niceStep, pct, placeOf } from './stats-fmt'
+import {
+  cachedMixes, cachedRange, legPicker, legsBody, mixBody, mixCount, rangeBody, rangeDb, rangeNote, readinessBody, resetThresholds, runMixes, runRange,
+  isDefault, setLegActivity, setThreshold, statusLegend, thresholdForm, wifiNote, type RangeRuns,
+} from './stats-extra'
 
 export interface StatsHooks {
   setVehicle: (v: Vehicle) => void
   setLinkFitted: (id: string, on: boolean) => void
+  /** fit exactly these links (ids not named keep their state) */
+  setLinks: (on: Record<string, boolean>) => void
   /** the scenario in one line, as the app bar's pill states it */
   describe: () => string
   onToggle: (open: boolean) => void
 }
 
-const USABLE_MBPS = 20
 const ANTENNAS: [Vehicle, string][] = [['EXTERNAL_ROOFTOP_ANTENNA', 'Rooftop'], ['PASSENGER_HANDSET_INSIDE_CARRIAGE', 'Handset in carriage'], ['EDGE_RAIL_ACTIVE_ANTENNA', 'Active antenna']]
 const CLASS_LABELS = ['Strong ≥ 50 Mbps', 'Usable 20–50', 'Poor 5–20', 'Outage < 5']
 const CLASS_NAMES = ['strong', 'usable', 'poor', 'outage']
 /** heat-map steps (Mbps): the class edges at 5, 20 and 50, then wider bands for the fast links */
 const HEAT_EDGES = [5, 20, 50, 100, 150, 200]
 const BANDS: [number, number, string][] = [[0, 5, '< 5'], [5, 20, '5–20'], [20, 50, '20–50'], [50, 100, '50–100'], [100, 200, '100–200'], [200, 400, '200–400'], [400, Infinity, '400+']]
-/** why a link is below 20 Mbps: the simulation's reason, grouped (anything else is a weak signal) */
-const CAUSES: [string, string][] = [['TUNNEL', 'Tunnel'], ['DEEP_CUTTING', 'Deep cutting'], ['STATION_CANOPY', 'Station roof'], ['URBAN_OBSTRUCTION', 'Buildings'], ['NO_COVERAGE', 'No coverage'], ['SERVICE_UNAVAILABLE', 'No service'], ['WEAK', 'Weak signal']]
 const SOURCE_NAMES: Record<string, string> = {
   ofcom_predicted: 'Ofcom predicted', ofcom_connected_nations: 'Ofcom Connected Nations', no_coverage_record: 'no record', fcc_bdc: 'FCC filings',
   opencellid_sites: 'OpenCellID site distance', opencellid_sites_roaming: 'roaming estimate', bnetza_mobilfunk: 'Bundesnetzagentur', synthetic: 'synthetic',
@@ -33,32 +38,8 @@ const PRESET_NAMES: Record<string, string> = { global_view_4g: 'Global View 4G',
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 // ---- numbers ----------------------------------------------------------------------------------------------------
-export function quantile(a: ArrayLike<number>, q: number): number {
-  const v = Float64Array.from(a).filter(Number.isFinite).sort()
-  if (!v.length) return NaN
-  const pos = (v.length - 1) * q, lo = Math.floor(pos), hi = Math.ceil(pos)
-  return v[lo] + (v[hi] - v[lo]) * (pos - lo)
-}
-/** the longest run of consecutive samples where `hit` holds: its length and first sample (-1 when none) */
-function longestRun(n: number, hit: (i: number) => boolean): { len: number; start: number } {
-  let best = 0, start = -1, cur = 0
-  for (let i = 0; i < n; i++) {
-    cur = hit(i) ? cur + 1 : 0
-    if (cur > best) { best = cur; start = i - cur + 1 }
-  }
-  return { len: best, start }
-}
-const niceStep = (raw: number) => {
-  const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1e-9))))
-  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= raw) return m * p
-  return 10 * p
-}
-const pct = (v: number, digits = 1) => `${(v * 100).toFixed(digits)} %`
-const mbps = (v: number) => (Number.isFinite(v) ? (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(0) : v.toFixed(1)) : '–')
-const km = (v: number) => (v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2))
 const month = (iso?: string) => (iso ? `${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '')
 const day = (iso?: string) => (iso ? `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}` : '')
-const netVar = (id: string) => `var(--net-${esc(id)}, var(--muted))`
 
 interface LinkStat {
   p: ProviderMeta
@@ -74,15 +55,6 @@ export interface RouteStats {
   bonded: { median: number; p10: number; usableShare: number; belowKm: number; belowTunnelShare: number; dipKm: number; dipFrom: number; dipWhere: string; cls: number[]; bands: number[] }
   wifi: { excellent: number; good: number }
   perUser: number; users: number; latency: number; loss: number; handovers: number
-}
-
-/** a sample's place in words: the tunnel it is in, else the nearest station within 5 km */
-function placeOf(data: RouteData, i: number): string {
-  if (data.inTunnel[i] && data.tunnelName[i]) return data.tunnelName[i]!
-  if (data.inTunnel[i]) return 'a tunnel'
-  let best = '', bestD = 5000
-  for (const s of data.meta.stations) { const d = Math.abs(s.distance_m - data.distance[i]); if (d < bestD) { bestD = d; best = s.name } }
-  return best ? `near ${best}` : ''
 }
 
 export function routeStats(data: RouteData, sim: SimResult): RouteStats {
@@ -102,7 +74,7 @@ export function routeStats(data: RouteData, sim: SimResult): RouteStats {
       if (c >= USABLE_MBPS) usable++
       cls[capClass(c)]++
       if (c < USABLE_MBPS) {
-        const r = CAUSES.some(([k]) => k === L.reason[i]) ? L.reason[i] : 'WEAK'
+        const r = causeKey(L.reason[i])
         causes[r] = (causes[r] ?? 0) + stepKm
       }
       if (i > 0 && b.hp[i] > 0 && !(b.hp[i - 1] > 0)) ho++
@@ -176,10 +148,15 @@ function placeLabels(items: { x: number; text: string }[], charW: number): { x: 
   return out
 }
 
-function alongChart(data: RouteData, sim: SimResult): { svg: string; bins: AlongBin[]; ymax: number } {
+/** the range band: the 1 km medians with every mobile network weaker and stronger by the model's error */
+export interface Band { lo: number[]; hi: number[]; db: number }
+const bandOf = (data: RouteData, r: RangeRuns): Band => ({ lo: alongBins(data, r.lo).bins.map(b => b.med), hi: alongBins(data, r.hi).bins.map(b => b.med), db: r.db })
+
+function alongChart(data: RouteData, sim: SimResult, band: Band | null = null): { svg: string; bins: AlongBin[]; ymax: number } {
   const m = data.meta, L = m.length_m / 1000
   const { bins } = alongBins(data, sim)
-  const top = Math.max(10, ...bins.map(b => b.med))
+  const med = Math.max(10, ...bins.map(b => b.med))
+  const top = band ? Math.max(med, Math.min(Math.max(...band.hi), med * 1.6)) : med        // room for the band, but the line keeps most of the height
   const step = niceStep(top / 5), ymax = Math.ceil(top / step) * step
   const x = (k: number) => X0 + Math.max(0, Math.min(1, k / L)) * (X1 - X0)
   const y = (v: number) => Y1 - Math.min(Math.max(v, 0), ymax) / ymax * (Y1 - Y0)
@@ -195,6 +172,10 @@ function alongChart(data: RouteData, sim: SimResult): { svg: string; bins: Along
   for (let v = step; v <= ymax + 1e-9; v += step) h += `<line class="st-grid" x1="${X0}" x2="${X1}" y1="${f(y(v))}" y2="${f(y(v))}"></line>`
   for (let v = 0; v <= ymax + 1e-9; v += step) h += `<text class="st-tick" x="${X0 - 8}" y="${f(y(v) + 4)}" text-anchor="end">${v}</text>`
   h += `<text class="st-tick" x="8" y="11">Mbps</text>`
+  if (band && band.lo.length === bins.length) {
+    const up = bins.map((b, k) => `${f(x((b.from + b.to) / 2))},${f(y(band.hi[k]))}`), down = bins.map((b, k) => `${f(x((b.from + b.to) / 2))},${f(y(band.lo[k]))}`).reverse()
+    h += `<path class="st-band" d="M${up.join(' L')} L${down.join(' L')} Z"></path>`
+  }
   const pts = bins.map(b => `${f(x((b.from + b.to) / 2))},${f(y(b.med))}`)
   h += `<path class="st-area" d="M${X0},${Y1} L${pts.join(' L')} L${X1},${Y1} Z"></path><polyline class="st-med" points="${pts.join(' ')}"></polyline>`
   h += `<polyline class="st-min" points="${bins.map(b => `${f(x((b.from + b.to) / 2))},${f(y(b.min))}`).join(' ')}"></polyline>`
@@ -207,6 +188,7 @@ function alongChart(data: RouteData, sim: SimResult): { svg: string; bins: Along
   h += `<line class="st-cross" id="stCross" x1="0" x2="0" y1="${Y0}" y2="${Y1}" visibility="hidden"></line><circle class="st-dot" id="stDot" r="4.5" cx="0" cy="0" visibility="hidden"></circle>`
   const worst = bins.reduce((a, b) => (b.med < a.med ? b : a), bins[0])
   const label = `Bonded capacity per ${bins.length > 1 ? `${(bins[0].to - bins[0].from).toFixed(0)} km` : 'route'} from ${m.stations[0]?.name ?? 'start'} to ${m.stations[m.stations.length - 1]?.name ?? 'end'}: median ${mbps(quantile(bins.map(b => b.med), 0.5))} Mbps, lowest ${mbps(worst?.med ?? NaN)} Mbps at km ${worst?.from.toFixed(0)}.`
+    + (band ? ` Shaded: the range with every mobile network ${band.db} dB weaker or stronger, median ${mbps(quantile(band.lo, 0.5))} to ${mbps(quantile(band.hi, 0.5))} Mbps.` : '')
   return { svg: `<svg class="st-svg" viewBox="0 0 ${W} 266" data-ymax="${ymax}" role="img" aria-label="${esc(label)}">${h}</svg>`, bins, ymax }
 }
 
@@ -247,7 +229,7 @@ function heatMap(data: RouteData, sim: SimResult, stats: RouteStats): string {
   for (let v = tstep; v < L * 0.92; v += tstep) ticks.push(v)
   const axis = ticks.map((v, k) => `<span style="left:${at(v)}">${v}${k === 0 ? ' km' : ''}</span>`).join('') + `<span style="right:0">${L.toFixed(0)}</span>`
   const legend = HEAT_EDGES.map((_, k) => `<i class="st-q${k}"></i>`).join('') + `<i class="st-q${HEAT_EDGES.length}"></i>`
-  return `<div class="st-card-h"><div><h2 class="st-h2" id="stHeatH">Capacity by link, every ${binKm} km</h2><p class="st-note">Median Mbps in each ${binKm} km stretch. The 0 end of the scale is where a link drops out.</p></div>
+  return `<div class="st-card-h"><div><h2 class="st-h2" id="stHeatH" tabindex="-1">Capacity by link, every ${binKm} km</h2><p class="st-note">Median Mbps in each ${binKm} km stretch. The 0 end of the scale is where a link drops out.</p></div>
     <div class="st-legend st-ramp" aria-hidden="true"><span>0</span><span class="st-ramp-sw">${legend}</span><span>${HEAT_EDGES[HEAT_EDGES.length - 1]}+ Mbps</span></div></div>
     <div class="st-scroll"><div class="st-hm" role="img" aria-labelledby="stHeatH" aria-describedby="stHeatD">
       <div></div><div class="st-hm-axis st-hm-top">${head}</div>${rows || '<div></div><p class="st-note">No links fitted.</p>'}<div></div><div class="st-hm-axis">${axis}</div></div></div>
@@ -365,12 +347,15 @@ function accuracy(m: Meta): string {
   return `<div class="st-acc-grid">${blocks.join('')}</div>`
 }
 
+/** the page's sections, for the row of jump buttons under the headline figures */
+const JUMP: [string, string][] = [['stAlongH', 'Along the route'], ['stUseH', 'Good for'], ['stLegsH', 'Station to station'], ['stHeatH', 'Heat map'], ['stMixH', 'Which networks'], ['stQH', 'Quality'], ['stLinkH', 'Link by link'], ['stWhyH', 'Causes'], ['stSrcH', 'Sources'], ['stRangeH', 'Range'], ['stAccH', 'Accuracy']]
+
 // ---- the page ---------------------------------------------------------------------------------------------------
 function kpi(label: string, value: string, unit: string, sub: string): string {
   return `<div class="st-kpi"><span class="lbl">${label}</span><b>${value}<u>${unit}</u></b><small>${sub}</small></div>`
 }
 
-function render(store: Store, hooks: StatsHooks): { bins: AlongBin[] } {
+function render(store: Store, hooks: StatsHooks): { bins: AlongBin[]; band: Band | null } {
   const { data, sim, scenario } = store.state, m = data.meta
   const s = routeStats(data, sim)
   const first = m.stations[0], last = m.stations[m.stations.length - 1]
@@ -389,7 +374,10 @@ function render(store: Store, hooks: StatsHooks): { bins: AlongBin[] } {
     kpi('Per passenger', mbps(s.perUser), 'Mbps', `median, ${Number.isFinite(s.users) ? Math.round(s.users) : '–'} active users`),
     kpi('Latency, median', Number.isFinite(s.latency) ? s.latency.toFixed(0) : '–', 'ms', `packet loss <span class="st-num">${Number.isFinite(s.loss) ? s.loss.toFixed(2) : '–'} %</span> · ${s.handovers} handovers`),
   ]
-  const chart = alongChart(data, sim)
+  const runs = cachedRange(sim), band = runs ? bandOf(data, runs) : null       // worked out before for this simulation: drawn at once
+  const chart = alongChart(data, sim, band)
+  const mixes = cachedMixes(data, scenario), rd = rangeDb(m)
+  const h2 = (id: string, text: string) => `<h2 class="st-h2" id="${id}" tabindex="-1">${text}</h2>`
   const html = `<div class="st-wrap">
   <header class="st-head">
     <div class="st-title"><p class="lbl">Route statistics</p><h1 id="statsTitle" tabindex="-1">${esc(m.route.name)}</h1><p class="st-sub">${sub}</p></div>
@@ -399,52 +387,75 @@ function render(store: Store, hooks: StatsHooks): { bins: AlongBin[] } {
     </div>
   </header>
   <section class="st-kpis" aria-label="Headline figures">${kpis.join('')}</section>
+  <nav class="st-jump" aria-label="Sections">${JUMP.map(([id, n]) => `<button type="button" data-jump="${id}">${n}</button>`).join('')}</nav>
   <section class="st-card" aria-labelledby="stAlongH">
-    <div class="st-card-h"><div><h2 class="st-h2" id="stAlongH">Bonded capacity along the route</h2><p class="st-note">Every fitted link bonded, per ${chart.bins.length > 1 ? (chart.bins[0].to - chart.bins[0].from).toFixed(0) : ''} km. Hover or use the arrow keys for the links in use.</p></div>
-      <div class="st-legend"><span><i class="st-key st-key-area"></i>Median</span><span><i class="st-key st-key-min"></i>Minimum</span><span><i class="st-key st-key-tun"></i>Tunnel</span></div></div>
+    <div class="st-card-h"><div>${h2('stAlongH', 'Bonded capacity along the route')}<p class="st-note">Every fitted link bonded, per ${chart.bins.length > 1 ? (chart.bins[0].to - chart.bins[0].from).toFixed(0) : ''} km. Hover or use the arrow keys for the links in use.</p></div>
+      <div class="st-legend"><span><i class="st-key st-key-area"></i>Median</span><span><i class="st-key st-key-min"></i>Minimum</span><span id="stBandKey"${band ? '' : ' hidden'}><i class="st-key st-key-band"></i>Range ±${rd.db} dB</span><span><i class="st-key st-key-tun"></i>Tunnel</span></div></div>
     <div class="st-scroll"><div class="st-chart" id="stChart" tabindex="0" aria-describedby="stChartHelp">${chart.svg}<div class="st-tip" id="stTip" hidden></div></div></div>
     <p class="sr" id="stChartHelp">Left and right arrow keys step along the route; shift steps ten at a time.</p>
   </section>
+  <section class="st-card" aria-labelledby="stUseH">
+    <div class="st-card-h"><div>${h2('stUseH', 'What the connection is good for')}<p class="st-note">Share of the journey's time each activity works for one passenger on the train's Wi-Fi, needing at least the speed and at most the latency and loss shown. ${esc(wifiNote(m, sim))}</p></div>${statusLegend()}</div>
+    <div class="st-body" id="stUseBody">${readinessBody(data, sim)}</div>
+    ${thresholdForm()}
+  </section>
+  <section class="st-card" aria-labelledby="stLegsH">
+    <div class="st-card-h"><div>${h2('stLegsH', 'Station to station')}<p class="st-note">Each leg between calling points, by journey time: what a passenger boarding there gets until the next stop.</p></div>${legPicker()}</div>
+    <div class="st-body" id="stLegsBody">${legsBody(data, sim)}</div>
+  </section>
   <section class="st-card" aria-labelledby="stHeatH">${heatMap(data, sim, s)}</section>
+  <section class="st-card" aria-labelledby="stMixH">
+    <div>${h2('stMixH', 'Which networks to fit')}<p class="st-note">Every mix of this route's links run through the same model, with the antenna and scenario above, to show what each extra modem or terminal is worth.</p></div>
+    <div class="st-body" id="stMixBody" aria-busy="${mixes ? 'false' : 'true'}">${mixes ? mixBody(data, summarise(data, sim), mixes) : `<p class="st-note st-wait">Working out ${mixCount(m)} mixes…</p>`}</div>
+  </section>
   <div class="st-two">
     <section class="st-card" aria-labelledby="stQH">
-      <div><h2 class="st-h2" id="stQH">Share of the journey by link quality</h2><p class="st-note">Capacity class at every ${m.route.sample_spacing_m} m sample. The figure on the right is the strong share.</p></div>
+      <div>${h2('stQH', 'Share of the journey by link quality')}<p class="st-note">Capacity class at every ${m.route.sample_spacing_m} m sample. The figure on the right is the strong share.</p></div>
       <div class="st-legend">${CLASS_LABELS.map((l, k) => `<span><i class="st-key st-c${k}"></i>${l}</span>`).join('')}</div>
       <div class="st-qrows">${classBar('Bonded', b.cls, true)}${s.links.map(l => classBar(l.p.name, l.cls)).join('')}</div>
     </section>
     <section class="st-card" aria-labelledby="stHistH">
-      <div><h2 class="st-h2" id="stHistH">How much bandwidth, how often</h2><p class="st-note">Share of the journey in each bonded-capacity band, Mbps.</p></div>
+      <div>${h2('stHistH', 'How much bandwidth, how often')}<p class="st-note">Share of the journey in each bonded-capacity band, Mbps.</p></div>
       ${histogram(s)}
     </section>
   </div>
   <section class="st-card" aria-labelledby="stLinkH">
-    <div><h2 class="st-h2" id="stLinkH">Link by link</h2><p class="st-note">Gap = longest run under 5 Mbps. Measured = share of samples corrected by drive data. 5G seen = share of measured points with usable 5G, where its bands were scanned.</p></div>
+    <div>${h2('stLinkH', 'Link by link')}<p class="st-note">Gap = longest run under 5 Mbps. Measured = share of samples corrected by drive data. 5G seen = share of measured points with usable 5G, where its bands were scanned.</p></div>
     ${linkTable(s)}
   </section>
   <div class="st-two">
     <section class="st-card" aria-labelledby="stWhyH">
-      <div><h2 class="st-h2" id="stWhyH">Why links fall below ${USABLE_MBPS} Mbps</h2><p class="st-note">Kilometres lost to each cause.</p></div>
+      <div>${h2('stWhyH', `Why links fall below ${USABLE_MBPS} Mbps`)}<p class="st-note">Kilometres lost to each cause.</p></div>
       ${causeTable(s)}
     </section>
     <section class="st-card" aria-labelledby="stSrcH">
-      <div><h2 class="st-h2" id="stSrcH">Where these numbers come from</h2><p class="st-note">The inputs behind this route, and how much of it rests on real measurements.</p></div>
+      <div>${h2('stSrcH', 'Where these numbers come from')}<p class="st-note">The inputs behind this route, and how much of it rests on real measurements.</p></div>
       ${sources(data)}
     </section>
   </div>
+  <section class="st-card" aria-labelledby="stRangeH">
+    <div>${h2('stRangeH', 'How much could these figures move?')}<p class="st-note">${rangeNote(m, rd.db, rd.measured)}</p></div>
+    <div class="st-body" id="stRangeBody" aria-busy="${runs ? 'false' : 'true'}">${runs ? rangeBody(data, sim, runs) : '<p class="st-note st-wait">Working out the range…</p>'}</div>
+  </section>
   <section class="st-card" aria-labelledby="stAccH">
-    <div><h2 class="st-h2" id="stAccH">How accurate is the model?</h2><p class="st-note">Predicted signal checked against drive measurements the model never saw.</p></div>
+    <div>${h2('stAccH', 'How accurate is the model?')}<p class="st-note">Predicted signal checked against drive measurements the model never saw.</p></div>
     ${accuracy(m)}
   </section>
   <p class="st-foot">Model predictions, not measurements. Scenario: ${esc(hooks.describe())}.</p>
 </div>`
   const view = document.getElementById('statsView')!
   const scroll = view.scrollTop, a = document.activeElement as HTMLElement | null
-  // the control that had the keyboard keeps it once the page is redrawn
-  const key = a && view.contains(a) ? (a.dataset.vehicle ? `[data-vehicle="${a.dataset.vehicle}"]` : a.dataset.link ? `[data-link="${CSS.escape(a.dataset.link)}"]` : a.id ? `#${CSS.escape(a.id)}` : null) : null
+  // the control that had the keyboard keeps it once the page is redrawn (a mix just fitted: its section's heading)
+  const key = a && view.contains(a)
+    ? (a.dataset.vehicle ? `[data-vehicle="${a.dataset.vehicle}"]` : a.dataset.link ? `[data-link="${CSS.escape(a.dataset.link)}"]` : a.dataset.mix ? '#stMixH'
+      : a.dataset.jump ? `[data-jump="${a.dataset.jump}"]` : a instanceof HTMLInputElement && a.name ? `input[name="${CSS.escape(a.name)}"]` : a.id ? `#${CSS.escape(a.id)}` : null)
+    : null
+  const opened = [...view.querySelectorAll<HTMLDetailsElement>('details[id]')].filter(d => d.open).map(d => d.id)
   view.innerHTML = html
+  for (const id of opened) { const d = document.getElementById(id) as HTMLDetailsElement | null; if (d) d.open = true }
   view.scrollTop = scroll
   if (key) (view.querySelector(key) as HTMLElement | null)?.focus({ preventScroll: true })
-  return { bins: chart.bins }
+  return { bins: chart.bins, band }
 }
 
 export function initStats(store: Store, hooks: StatsHooks) {
@@ -452,10 +463,50 @@ export function initStats(store: Store, hooks: StatsHooks) {
   const app = document.getElementById('app')!
   const buttons = [...document.querySelectorAll<HTMLButtonElement>('#viewSwitch button')]
   const covered = () => [...app.querySelectorAll<HTMLElement>('.iconrail, .panelhost, .stage, .inspector, .dock')]
-  let open = false, dirty = true, queued = false, bins: AlongBin[] = [], at = -1
+  let open = false, dirty = true, queued = false, bins: AlongBin[] = [], band: Band | null = null, at = -1, gen = 0
 
-  const draw = () => { queued = false; if (!open) { dirty = true; return } dirty = false; ({ bins } = render(store, hooks)); at = -1 }
+  const draw = () => { queued = false; if (!open) { dirty = true; return } dirty = false; ({ bins, band } = render(store, hooks)); at = -1; void extras(++gen) }
   const schedule = () => { if (queued) return; queued = true; requestAnimationFrame(draw) }
+
+  // the range and the network mixes re-run the model: after the page has drawn, a run at a time, dropped if the
+  // simulation changes or the page closes first (what is done stays cached)
+  const applyRange = (r: RangeRuns) => {
+    const { data, sim } = store.state
+    band = bandOf(data, r)
+    const svg = document.querySelector('#stChart svg')
+    if (svg) svg.outerHTML = alongChart(data, sim, band).svg
+    const key = document.getElementById('stBandKey'); if (key) key.hidden = false
+    const body = document.getElementById('stRangeBody')
+    if (body) { body.innerHTML = rangeBody(data, sim, r); body.setAttribute('aria-busy', 'false') }
+    if (at >= 0 && !(document.getElementById('stTip')?.hidden ?? true)) show(at)
+  }
+  async function extras(g: number) {
+    const { data, sim, scenario } = store.state
+    const alive = () => open && g === gen && store.state.sim === sim
+    if (!cachedRange(sim)) {
+      const r = await runRange(data, sim, scenario, alive)
+      if (!r || !alive()) return
+      applyRange(r)
+    }
+    if (!cachedMixes(data, scenario)) {
+      const res = await runMixes(data, scenario, alive, (done, total) => {
+        const w = document.querySelector('#stMixBody .st-wait'); if (w) w.textContent = `Working out ${total} mixes… ${done} done`
+      })
+      if (!res || !alive()) return
+      const body = document.getElementById('stMixBody')
+      if (body) { body.innerHTML = mixBody(data, summarise(data, sim), res); body.setAttribute('aria-busy', 'false') }
+    }
+  }
+  /** the parts that hang on the thresholds or the leg picker, redrawn without touching the form */
+  const refresh = () => {
+    const { data, sim } = store.state
+    const use = document.getElementById('stUseBody'); if (use) use.innerHTML = readinessBody(data, sim)
+    const legs = document.getElementById('stLegsBody'); if (legs) legs.innerHTML = legsBody(data, sim)
+    const r = cachedRange(sim), rg = document.getElementById('stRangeBody'); if (r && rg) rg.innerHTML = rangeBody(data, sim, r)
+    const sum = document.querySelector('#stTh summary'); if (sum) sum.innerHTML = `Change what counts as working${isDefault() ? '' : ' <span class="st-tag">changed</span>'}`
+  }
+  let refreshQueued = false
+  const queueRefresh = () => { if (refreshQueued) return; refreshQueued = true; requestAnimationFrame(() => { refreshQueued = false; refresh() }) }
 
   const set = (on: boolean, focus = false) => {
     if (on === open) return
@@ -467,7 +518,8 @@ export function initStats(store: Store, hooks: StatsHooks) {
     const u = new URL(location.href)
     if (on) u.searchParams.set('view', 'stats'); else u.searchParams.delete('view')
     history.replaceState(null, '', u)
-    if (on && dirty) draw()
+    if (on) { if (dirty) draw(); else void extras(++gen) }       // finish what an earlier visit left half done
+    else gen++
     if (on && focus) (document.getElementById('statsTitle') as HTMLElement | null)?.focus({ preventScroll: true })
     hooks.onToggle(on)
   }
@@ -479,6 +531,30 @@ export function initStats(store: Store, hooks: StatsHooks) {
     if (!t) return
     if (t.dataset.vehicle && t.dataset.vehicle !== store.state.scenario.vehicle) hooks.setVehicle(t.dataset.vehicle as Vehicle)
     if (t.dataset.link) hooks.setLinkFitted(t.dataset.link, t.getAttribute('aria-pressed') !== 'true')
+    if (t.dataset.mix) {
+      const ids = new Set(t.dataset.mix.split(','))
+      hooks.setLinks(Object.fromEntries(store.state.data.meta.providers.map(p => [p.id, ids.has(p.id)])))
+    }
+    if (t.dataset.jump) {
+      const h = document.getElementById(t.dataset.jump), reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+      h?.closest('section')?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' })
+      h?.focus({ preventScroll: true })
+    }
+    if (t.id === 'stThReset') {
+      resetThresholds()
+      const d = document.getElementById('stTh') as HTMLDetailsElement | null
+      if (d) { d.outerHTML = thresholdForm(); (document.getElementById('stTh') as HTMLDetailsElement).open = true }
+      refresh()
+      ;(document.getElementById('stThReset') as HTMLElement | null)?.focus()
+    }
+  })
+  view.addEventListener('input', e => {
+    const t = e.target as HTMLInputElement
+    if (t.matches('#stTh input[name]') && setThreshold(t.name, t.value)) queueRefresh()
+  })
+  view.addEventListener('change', e => {
+    const t = e.target as HTMLSelectElement
+    if (t.id === 'stLegAct') { setLegActivity(t.value); const legs = document.getElementById('stLegsBody'); if (legs) legs.innerHTML = legsBody(store.state.data, store.state.sim) }
   })
 
   // crosshair + tooltip on the along-route chart, by pointer or by the arrow keys
@@ -497,6 +573,7 @@ export function initStats(store: Store, hooks: StatsHooks) {
     const where = placeOf(data, i)
     tip.innerHTML = `<b>km ${bin.from.toFixed(0)}–${bin.to.toFixed(0)}${where ? ` · ${esc(where)}` : ''}</b>`
       + `<div><span>Bonded, median</span><span class="st-num">${mbps(bin.med)} Mbps</span></div><div><span>Lowest</span><span class="st-num">${mbps(bin.min)} Mbps</span></div>`
+      + (band && band.lo.length === bins.length ? `<div><span>Range ±${band.db} dB</span><span class="st-num">${mbps(band.lo[k])}–${mbps(band.hi[k])} Mbps</span></div>` : '')
       + `<div><span>Links up at lowest</span><span>${up.length ? esc(up.join(', ')) : 'none'}</span></div><div><span>Wi-Fi there</span><span>${WIFI_CLASSES[sim.wifiClass[i]].toLowerCase()}</span></div>`
     tip.hidden = false
     const box = svg.getBoundingClientRect(), px = x / W * box.width, tw = tip.offsetWidth
