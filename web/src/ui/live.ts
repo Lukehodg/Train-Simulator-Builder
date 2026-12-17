@@ -39,7 +39,7 @@ export function initLive(store: Store, hooks: LiveHooks) {
   const codes = [...new Set(meta.stations.map(s => (s.crs ?? '').toUpperCase()).filter(c => /^[A-Z0-9]{2,8}$/.test(c)))]
   const nameOf = new Map(meta.stations.map(s => [(s.crs ?? '').toUpperCase(), s.name]))
   const box = $('ly_live') as HTMLInputElement, list = $('liveList'), status = $('liveStatus'), src = $('liveSrc')
-  const chip = $('liveChip'), chipText = $('liveChipText'), ops = $('liveOps')
+  const chip = $('liveChip'), chipText = $('liveChipText'), opField = $('liveOpField'), opSel = $('liveOp') as HTMLSelectElement
 
   let enabled = true
   try { enabled = localStorage.getItem(STORE_KEY) !== 'off' } catch {}
@@ -47,15 +47,16 @@ export function initLive(store: Store, hooks: LiveHooks) {
   let feed: LiveFeed | null = null, failed = '', placed: PlacedTrain[] = []
   let following: string | null = null, lastFetch = 0, timer = 0, inFlight = false, version = 0, ourSeek = false
 
-  // the operator filter: none picked shows every train; it is kept per route, as each line has its own operators
+  // the operator filter: null shows every train; it is kept per route, as each line has its own operators
   const opsKey = `${STORE_KEY}-ops:${meta.route.id}`
   const opOf = (t: LiveTrain) => t.operator?.trim() || OTHER
-  let only = new Set<string>()
+  let only: string | null = null
   try {
-    const saved = JSON.parse(localStorage.getItem(opsKey) ?? '[]')
-    if (Array.isArray(saved)) only = new Set(saved.filter((x): x is string => typeof x === 'string' && x.length <= 60).slice(0, 30))
+    const saved = JSON.parse(localStorage.getItem(opsKey) ?? 'null')
+    const op = Array.isArray(saved) ? saved[0] : saved          // an earlier version kept a list
+    if (typeof op === 'string' && op && op.length <= 60) only = op
   } catch {}
-  const shown = () => (only.size ? placed.filter(p => only.has(opOf(p.train))) : placed)
+  const shown = () => (only ? placed.filter(p => opOf(p.train) === only) : placed)
   let opsHtml = ''
 
   // ---- the feed --------------------------------------------------------------------------------
@@ -151,9 +152,9 @@ export function initLive(store: Store, hooks: LiveHooks) {
     else {
       const n = shown().length
       const count = !placed.length ? 'No trains on this line right now'
-        : !only.size ? `${plural(placed.length, 'train')} on this line`
+        : !only ? `${plural(placed.length, 'train')} on this line`
         : n ? `${n} of ${plural(placed.length, 'train')} on this line`
-        : `None from the operators picked (${plural(placed.length, 'train')} on this line)`
+        : `None from this operator right now (${plural(placed.length, 'train')} on this line)`
       msg = `${count} · updated ${clock}${feed.message ? `. ${feed.message}` : ''}`
     }
     const said = note ? `${note} ${msg}` : msg
@@ -180,29 +181,22 @@ export function initLive(store: Store, hooks: LiveHooks) {
     chip.hidden = !f
     if (f) chipText.textContent = `Following ${f.train.label}${lateSuffix(f)} · ${readout(f).text}`
   }
-  // one chip per operator on the line now (and any picked that have none right now), most trains first
+  // the Operator menu: every operator on the line now (and the one picked, if it has none right now), most trains first
   const renderOps = () => {
     const count = new Map<string, number>()
     for (const p of placed) count.set(opOf(p.train), (count.get(opOf(p.train)) ?? 0) + 1)
-    for (const o of only) if (!count.has(o)) count.set(o, 0)
+    if (only && !count.has(only)) count.set(only, 0)
     const names = [...count.keys()].sort((a, b) => (a === OTHER ? 1 : 0) - (b === OTHER ? 1 : 0) || count.get(b)! - count.get(a)! || a.localeCompare(b))
-    const chipHtml = (op: string | null, label: string, n: number, on: boolean) =>
-      `<button type="button" class="live-op" ${op == null ? 'data-all' : `data-op="${esc(op)}"`} aria-pressed="${on}">${esc(label)} <span class="live-op-n">${n}</span></button>`
     // nothing to choose between: off, no trains, or one operator and no filter set
-    const html = !enabled || !placed.length || (count.size < 2 && !only.size) ? ''
-      : chipHtml(null, 'All', placed.length, !only.size) + names.map(o => chipHtml(o, o, count.get(o)!, only.has(o))).join('')
-    ops.hidden = !html
-    if (html === opsHtml) return                     // unchanged: leave the buttons (and keyboard focus) alone
-    const el = document.activeElement as HTMLElement | null
-    const focused = el && ops.contains(el) ? (el.dataset.op ?? (el.hasAttribute('data-all') ? '' : null)) : null
-    ops.innerHTML = opsHtml = html
-    if (focused != null) [...ops.querySelectorAll<HTMLElement>('button')].find(b => (b.dataset.op ?? '') === focused)?.focus()
+    const html = !enabled || !placed.length || (count.size < 2 && !only) ? ''
+      : `<option value="">All operators (${placed.length})</option>` + names.map(o => `<option value="${esc(o)}">${esc(o)} (${count.get(o)})</option>`).join('')
+    opField.hidden = !html
+    if (html !== opsHtml) opSel.innerHTML = opsHtml = html   // unchanged: leave the menu alone (it may be open)
+    opSel.value = only ?? ''
   }
   const pickOp = (op: string | null) => {
-    if (op == null) only.clear()
-    else if (only.has(op)) only.delete(op)
-    else only.add(op)
-    try { only.size ? localStorage.setItem(opsKey, JSON.stringify([...only])) : localStorage.removeItem(opsKey) } catch {}
+    only = op
+    try { only ? localStorage.setItem(opsKey, JSON.stringify(only)) : localStorage.removeItem(opsKey) } catch {}
     // a followed train that the filter now hides is let go
     if (following && !shown().some(p => p.train.id === following)) stopFollowing()
     version++; render()
@@ -214,10 +208,7 @@ export function initLive(store: Store, hooks: LiveHooks) {
     if (b) follow(b.dataset.train!)
   })
   $('liveChipStop').addEventListener('click', () => { stopFollowing(); render() })
-  ops.addEventListener('click', e => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button.live-op')
-    if (b) pickOp(b.hasAttribute('data-all') ? null : b.dataset.op ?? null)
-  })
+  opSel.addEventListener('change', () => pickOp(opSel.value || null))
   box.addEventListener('change', () => {
     enabled = box.checked
     try { localStorage.setItem(STORE_KEY, enabled ? 'on' : 'off') } catch {}
