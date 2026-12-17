@@ -363,3 +363,14 @@ test('a link with view=stats opens on the Statistics view, and a route without c
   await expect(page.locator('#statsView .st-kpi')).toHaveCount(6)
   await expect(page.locator('#statsView')).toContainText('No field measurements calibrate this route')
 })
+
+// Many route files list only the calls: the along-route chart then has no passing stations to label.
+test('the Statistics view opens on a route with no passing stations', async ({ page }) => {
+  const meta = JSON.parse(readFileSync(path.resolve('tests/.generated', 'meta.json'), 'utf-8'))
+  meta.stations = meta.stations.filter((s: { stop: boolean }) => s.stop)
+  await page.route(url => /\/data\/[^/]+\/meta\.json$/.test(url.pathname), route => route.fulfill({ json: meta }))
+  await page.goto('/?view=stats')
+  await expect(page.locator('#statsView .st-kpi')).toHaveCount(6)
+  await expect(page.locator('#statsView .st-pass')).toHaveCount(0)
+  await expect(page.locator('#statsView .st-stn').first()).toBeVisible()
+})

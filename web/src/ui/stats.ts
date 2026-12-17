@@ -164,6 +164,7 @@ function alongBins(data: RouteData, sim: SimResult): { bins: AlongBin[]; binKm: 
 /** station names under the chart, dropped where they would overlap one already placed (first and last always stay) */
 function placeLabels(items: { x: number; text: string }[], charW: number): { x: number; text: string; anchor: string }[] {
   const taken: [number, number][] = [], out: { x: number; text: string; anchor: string }[] = []
+  if (!items.length) return out                                 // a route with no passing stations (or no stops) has none to place
   const order = items.length > 1 ? [0, items.length - 1, ...items.map((_, k) => k).slice(1, -1)] : [0]
   for (const k of order) {
     const it = items[k], w = it.text.length * charW
@@ -220,10 +221,9 @@ function heatMap(data: RouteData, sim: SimResult, stats: RouteStats): string {
   for (const t of m.tunnels) head += `<span class="st-hm-tun" style="left:${at(t.from_m / 1000)};width:max(2px,${((t.to_m - t.from_m) / 1000 / span * 100).toFixed(2)}%)" title="${esc(t.name)}"></span>`
   let lastPct = -10
   const stops = m.stations.filter(s => s.stop)
-  stops.forEach((s, k) => {
+  stops.forEach((s, k) => {                                   // first and last always; the rest where they clear both
     const p = s.distance_m / 1000 / span * 100, last = k === stops.length - 1
-    if (!last && p - lastPct < 5) return
-    if (last && p - lastPct < 5 && k > 0) return
+    if (k > 0 && !last && (p - lastPct < 5 || 100 - p < 6)) return
     const code = (s.crs && s.crs.length <= 5 ? s.crs : s.name.slice(0, 3)).toUpperCase()
     head += `<span class="st-hm-stn" style="${k === 0 ? 'left:0' : last ? 'right:0' : `left:${p.toFixed(2)}%;transform:translateX(-50%)`}" title="${esc(s.name)}">${esc(code)}</span>`
     lastPct = p
@@ -243,7 +243,8 @@ function heatMap(data: RouteData, sim: SimResult, stats: RouteStats): string {
     }).join('')
     rows += `<div class="st-hm-name"><i class="st-sw" style="background:${netVar(l.p.id)}"></i>${esc(l.p.name)}</div><div class="st-hm-cells" style="grid-template-columns:repeat(${nb},minmax(0,1fr))">${cells}</div>`
   }
-  const ticks = [0, ...[0.25, 0.5, 0.75].map(f => Math.round(span * f / niceStep(span / 4)) * niceStep(span / 4)).filter(v => v > 0 && v < L * 0.92)]
+  const tstep = niceStep(L / 4), ticks = [0]
+  for (let v = tstep; v < L * 0.92; v += tstep) ticks.push(v)
   const axis = ticks.map((v, k) => `<span style="left:${at(v)}">${v}${k === 0 ? ' km' : ''}</span>`).join('') + `<span style="right:0">${L.toFixed(0)}</span>`
   const legend = HEAT_EDGES.map((_, k) => `<i class="st-q${k}"></i>`).join('') + `<i class="st-q${HEAT_EDGES.length}"></i>`
   return `<div class="st-card-h"><div><h2 class="st-h2" id="stHeatH">Capacity by link, every ${binKm} km</h2><p class="st-note">Median Mbps in each ${binKm} km stretch. The 0 end of the scale is where a link drops out.</p></div>
@@ -339,7 +340,7 @@ function accuracy(m: Meta): string {
       <div class="st-legend"><span><i class="st-key st-key-before"></i>Uncalibrated</span><span><i class="st-key st-key-after"></i>Calibrated</span></div>${dbs.join('')}</div>`)
   }
   const cc = cal.current_check, byNet = cc?.networks ?? cal.networks
-  if (byNet && Object.keys(byNet).length) {
+  if (byNet && Object.values(byNet).some(v => v.mae_db != null)) {
     const rows = Object.entries(byNet).filter(([, v]) => v.mae_db != null).sort((x, y) => x[1].mae_db! - y[1].mae_db!)
       .map(([name, v]) => [name, v.mae_db!, netVar(m.providers.find(p => p.name === name)?.id ?? name.toLowerCase())] as [string, number, string])
     const max = Math.max(...rows.map(r => r[1])) * 1.15
@@ -352,8 +353,8 @@ function accuracy(m: Meta): string {
     blocks.push(`<div class="st-acc"><div><p class="lbl">Error by network${cc?.networks ? ', latest check' : ''}</p><p class="st-note">${src}</p></div>${barList(rows, max, v => v.toFixed(1))}${box}</div>`)
   }
   const st = cal.settings
-  if (st && Object.keys(st).length) {
-    const order = ['open', 'cutting', 'tunnel'].filter(k => st[k]?.mae_db != null)
+  const order = st ? ['open', 'cutting', 'tunnel'].filter(k => st[k]?.mae_db != null) : []
+  if (st && order.length) {
     const name = (k: string) => k[0].toUpperCase() + k.slice(1)
     const rows = order.map(k => [name(k), st[k].mae_db!, k === 'tunnel' ? 'var(--ink)' : 'var(--muted)'] as [string, number, string])
     const max = Math.max(...rows.map(r => r[1])) * 1.1
