@@ -207,7 +207,7 @@ combined WAN and each link, a procedurally modelled multi-carriage train that fo
 units included) along the real curve, rails and catenary, 3D buildings and woodland trees generated from the
 basemap's vector tiles, a sky-visibility window, estimated serving cells, stations; the trains running
 on the line now (Amtraker in the US, Realtime Trains in GB: see `docs/hosting.md`), each with the connection predicted
-where it is and one click to follow it; a live train panel, a per-sample inspector with model reasoning and provenance, a journey timeline with per-link strips, and
+where it is, one click to follow it and a filter by operator; a live train panel, a per-sample inspector with model reasoning and provenance, a journey timeline with per-link strips, and
 scenario controls (link policy, vehicle profile, weather) that re-run the link manager and Wi-Fi model in the
 browser (`web/src/sim/model.ts` mirrors `tcs/model/*` and is parity-checked against the Python output at load).
 
