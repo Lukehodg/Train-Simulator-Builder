@@ -202,6 +202,9 @@ test('names from the route data are shown as text, never as markup', async ({ pa
   await expect(page.locator('#jump option').nth(2)).toHaveText(/Halt <img id="xss-station"/)
   await expect(page.locator('#routePick option').first()).toHaveText(/Test <img id="xss-route"/)
   await expect(page.locator('#liveLinks')).toContainText('<img id="xss-provider"')
+  await page.locator('#viewSwitch button[data-view="stats"]').click()
+  await expect(page.locator('#statsView .st-chips')).toContainText('<img id="xss-provider"')
+  await expect(page.locator('#statsView .st-table').first()).toContainText('<img id="xss-provider"')
   await expect(page.locator('[id^="xss-"]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined()
 })
@@ -290,4 +293,73 @@ test('the Sources tab says how much of the route the LiDAR covers, and from whic
   await expect(page.locator('#kpis .kpi')).toHaveCount(6)
   await page.locator('.tab[data-tab="sources"]').click()
   await expect(page.locator('#sourcesBody')).toContainText('open 2 m LiDAR (Environment Agency 80 %, Scottish Remote Sensing Portal 20 %; OGL) on 93 % of the route')
+})
+
+// Map / Statistics: whole-route figures for the scenario on screen, laid over the map, and back again.
+test('the Statistics view shows whole-route figures and follows the antenna and links', async ({ page }) => {
+  const view = page.locator('#statsView')
+  await expect(view).toBeHidden()
+  await page.locator('#viewSwitch button[data-view="stats"]').click()
+  await expect(view).toBeVisible()
+  await expect(page).toHaveURL(/view=stats/)
+  await expect(page.locator('#viewSwitch button[data-view="stats"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('main.stage')).toHaveAttribute('inert', '')          // the map behind cannot take focus
+  await expect(view.locator('.st-kpi')).toHaveCount(6)
+  await expect(view.locator('#stChart svg')).toBeVisible()
+  await expect(view.locator('.st-hm-name')).toHaveCount(5)                        // one heat-map row per fitted link
+  await expect(view.locator('.st-table').first()).toBeVisible()
+  await expect(view).toContainText('How accurate is the model?')
+
+  // the hover layer on the along-route chart, and its keyboard route
+  const svg = view.locator('#stChart svg')
+  const box = (await svg.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await expect(page.locator('#stTip')).toBeVisible()
+  await expect(page.locator('#stTip')).toContainText('Bonded, median')
+  await page.mouse.move(box.x + box.width / 2, box.y - 40)
+  await expect(page.locator('#stTip')).toBeHidden()
+  await page.locator('#stChart').focus()
+  await expect(page.locator('#stTip')).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.locator('#stTip')).toContainText('km')
+
+  // the antenna switch re-runs the scenario like the Vehicle select does
+  const median = view.locator('.st-kpi b').first()
+  const rooftop = await median.textContent()
+  await view.getByRole('button', { name: 'Handset in carriage' }).click()
+  await expect(page.locator('#vehicle')).toHaveValue('PASSENGER_HANDSET_INSIDE_CARRIAGE')
+  await expect(page.locator('#scenarioSummary')).toContainText('handset')
+  await expect(median).not.toHaveText(rooftop!)
+  await expect(view.getByRole('button', { name: 'Handset in carriage' })).toHaveAttribute('aria-pressed', 'true')
+
+  // a link chip fits or removes the link, as the tick in the Links panel does
+  await view.locator('.st-chip[data-link="o2"]').click()
+  await expect(view.locator('.st-chip[data-link="o2"]')).toHaveAttribute('aria-pressed', 'false')
+  await expect(view.locator('.st-hm-name')).toHaveCount(4)
+  await expect(page.locator('#scenarioSummary')).toContainText('EE+Vodafone+Three')
+  await view.locator('.st-chip[data-link="o2"]').click()
+  await expect(view.locator('.st-hm-name')).toHaveCount(5)
+  await expect(view.locator('.st-chip[data-link="o2"]')).toBeFocused()             // the re-drawn page keeps the keyboard where it was
+
+  // playback keys belong to the map; back on the map, everything runs again
+  await view.locator('h1').click()
+  const clock = await page.locator('#clock').textContent()
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(300)
+  await expect(page.locator('#clock')).toHaveText(clock!)
+  await page.locator('#viewSwitch button[data-view="map"]').click()
+  await expect(view).toBeHidden()
+  await expect(page).not.toHaveURL(/view=stats/)
+  await expect(page.locator('main.stage')).not.toHaveAttribute('inert', '')
+  await page.locator('#play').click()
+  await expect(page.locator('#clock')).not.toHaveText(clock!)
+})
+
+test('a link with view=stats opens on the Statistics view, and a route without calibration says so', async ({ page }) => {
+  const meta = JSON.parse(readFileSync(path.resolve('tests/.generated', 'meta.json'), 'utf-8'))
+  await page.route(url => /\/data\/[^/]+\/meta\.json$/.test(url.pathname), route => route.fulfill({ json: { ...meta, calibration: null } }))
+  await page.goto('/?view=stats')
+  await expect(page.locator('#statsView')).toBeVisible()
+  await expect(page.locator('#statsView .st-kpi')).toHaveCount(6)
+  await expect(page.locator('#statsView')).toContainText('No field measurements calibrate this route')
 })
