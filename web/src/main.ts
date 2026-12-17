@@ -308,6 +308,8 @@ async function main() {
   setSpeed(store.state.speed)
   // Live trains: following one moves the simulation clock to it (and plays along in real time when it runs our way)
   live = initLive(store, { seek, setSpeed, setPlaying: on => { store.set({ playing: on }); setPlayIcon() } })
+  timeline.setLive(live.strip, live.follow)
+  ;(window as any).__tls.live = live
   $('speedSeg').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b) setSpeed(Number(b.dataset.v)) })
   const scrub = $('scrub') as HTMLInputElement
   let scrubbing = false
@@ -462,7 +464,7 @@ function renderHelp(meta: Meta) {
       <li><b>Scenario controls</b> re-run the link manager and Wi-Fi model in the browser; the Python pipeline produced the per-link base estimates.</li>
       <li><b>Report</b> downloads the evidence pack (Word report + Excel appendix) pre-built for the standard scenarios; <b>Export</b> saves whatever scenario is on screen as CSV + JSON.</li>
       <li><b>Stats</b> (top bar) opens whole-route statistics for the scenario on screen: capacity along the route, a heat map per link, link by link figures, why links drop, the data sources and how accurate the model is. The map pauses while it is open.</li>
-      <li><b>Live trains</b> (the train icon on the left) lists the trains running on this line now, from ${isGB(meta) ? 'Realtime Trains' : meta.route.country === 'US' ? 'Amtraker' : 'a live feed where the country has one'}, with the connection the model predicts where each one is. Pick one to follow it: the simulation moves to it and keeps up. Where more than one company runs trains on the line, the Operator menu above the list shows just that company's trains.</li>
+      <li><b>Live trains</b> (the train icon on the left) lists the trains running on this line now, from ${isGB(meta) ? 'Realtime Trains' : meta.route.country === 'US' ? 'Amtraker' : 'a live feed where the country has one'}, with the connection the model predicts where each one is. Pick one to follow it: the simulation moves to it and keeps up. The one you follow shows the Wi-Fi it meets in the next 20 minutes and its next stops. The Operator and Sort menus narrow and order the list, and the small arrows on the strip at the bottom are the same trains (click one to follow it).</li>
       <li><b>Confidence</b>: switch the colouring to Confidence to see how much of the route rests on measured, predicted or synthetic inputs.</li>
       <li><b>Keys</b>: <kbd>Space</kbd> play / pause · <kbd>←</kbd> <kbd>→</kbd> ±1 min (<kbd>Shift</kbd> ±10 min) · <kbd>[</kbd> <kbd>]</kbd> playback rate · <kbd>Home</kbd> <kbd>End</kbd> start / end · <kbd>I</kbd> inspector · <kbd>S</kbd> inspect the sample at the train · <kbd>C</kbd> camera view · <kbd>?</kbd> this help · <kbd>Esc</kbd> close. Drag the map to take the camera.</li>
     </ul>

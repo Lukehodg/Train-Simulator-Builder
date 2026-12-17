@@ -472,7 +472,9 @@ test('live trains: without a Realtime Trains token the panel says what is needed
 test('live trains are listed with the connection where they are, and one can be followed', async ({ page }) => {
   // a feed with two trains between the route's first two stations: one each way
   await page.route('**/api/live?**', async route => {
-    const [a, b] = new URL(route.request().url()).searchParams.get('stations')!.split(',')
+    const stations = new URL(route.request().url()).searchParams.get('stations')
+    if (!stations) return route.fulfill({ json: { status: 'unavailable', source: 'Realtime Trains', attribution: '', fetchedAt: '', trains: [] } })   // one train's full calls: not part of these tests
+    const [a, b] = stations.split(',')
     const at = (m: number) => new Date(Date.now() + m * 60_000).toISOString()
     const tag = '<img id="xss-live" src="data:," onerror="window.__xss=1">'
     return route.fulfill({ json: { status: 'ok', source: 'Realtime Trains', attribution: 'Times: Realtime Trains', fetchedAt: at(0), trains: [
@@ -490,7 +492,7 @@ test('live trains are listed with the connection where they are, and one can be 
   await expect(rows).toHaveCount(2)
   await expect(rows.first()).toContainText('1S10')
   await expect(rows.first()).toContainText('2 min late')
-  await expect(rows.first()).toContainText(/Wi-Fi (Excellent|Good|Usable|Poor|Outage) · \d+ Mbps · \d+ links?/)
+  await expect(rows.first()).toContainText(/\d+ Mbps, Wi-Fi (Excellent|Good|Usable|Poor|Outage)/)
   await expect(page.locator('#liveSrc')).toContainText('Realtime Trains')
   await expect(page.locator('#xss-live')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined()
@@ -523,7 +525,9 @@ test('live trains are listed with the connection where they are, and one can be 
 
 test('live trains can be filtered by operator, on the list and kept for the route', async ({ page }) => {
   await page.route('**/api/live?**', async route => {
-    const [a, b] = new URL(route.request().url()).searchParams.get('stations')!.split(',')
+    const stations = new URL(route.request().url()).searchParams.get('stations')
+    if (!stations) return route.fulfill({ json: { status: 'unavailable', source: 'Realtime Trains', attribution: '', fetchedAt: '', trains: [] } })   // one train's full calls: not part of these tests
+    const [a, b] = stations.split(',')
     const at = (m: number) => new Date(Date.now() + m * 60_000).toISOString()
     const run = (id: string, label: string, operator: string | undefined, from: string, to: string, off: number) =>
       ({ id, label, operator, calls: [{ code: from, dep: { sch: at(-off), act: at(-off) } }, { code: to, arr: { sch: at(20 - off), est: at(20 - off) } }] })
@@ -538,7 +542,7 @@ test('live trains can be filtered by operator, on the list and kept for the rout
   await page.locator('#ly_live').check()           // asks the feed again, now with the trains above
   await expect(status).toContainText('4 trains on this line')
   // every operator, most trains first and trains with no operator last
-  await expect(menu.locator('option')).toHaveText(['All operators (4)', 'LNER (2)', 'Grand Central (1)', 'Other (1)'])
+  await expect(menu.locator('option')).toHaveText(['All (4)', 'LNER (2)', 'Grand Central (1)', 'Other (1)'])
   await expect(menu).toHaveValue('')
 
   await menu.selectOption('LNER')
@@ -565,4 +569,63 @@ test('live trains can be filtered by operator, on the list and kept for the rout
   await expect(rows).toHaveCount(4)
   await expect(status).toContainText('4 trains on this line')
   expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('tls-live-ops')))).toEqual([])
+})
+
+test('a followed train shows the Wi-Fi ahead and its stops; the list is grouped, sorted and summed up; the strip follows', async ({ page }) => {
+  let serviceAsked = '', codes: string[] = []
+  await page.route('**/api/live?**', async route => {
+    const q = new URL(route.request().url()).searchParams
+    if (q.get('service')) serviceAsked = q.get('service')!
+    if (q.get('stations')) codes = q.get('stations')!.split(',')
+    const [a, b] = codes
+    const at = (m: number) => new Date(Date.now() + m * 60_000).toISOString()
+    // three trains a → b at different points of the run, the middle one 6 minutes late; one b → a
+    const run = (n: string, off: number, late = 0) => ({ id: `gb-nr:${n}:2026-12-17`, label: n, operator: 'LNER', origin: 'London Kings Cross', destination: 'Edinburgh',
+      calls: [{ code: a, dep: { sch: at(-off - late), act: at(-off) } }, { code: b, arr: { sch: at(20 - off - late), est: at(20 - off) } }] })
+    const trains = [run('1A01', 15), run('1A02', 10, 6), run('1A03', 5),
+      { id: 'gb-nr:1B01:2026-12-17', label: '1B01', operator: 'LNER', calls: [{ code: b, dep: { sch: at(-5), act: at(-5) } }, { code: a, arr: { sch: at(15), est: at(15) } }] }]
+    return route.fulfill({ json: { status: 'ok', source: 'Realtime Trains', attribution: 'Times: Realtime Trains', fetchedAt: at(0),
+      trains: q.get('service') ? trains.filter(t => t.id === q.get('service')) : trains } })
+  })
+  await page.locator('.rail-btn[data-panel="live"]').click()
+  await page.locator('#ly_live').uncheck()
+  await page.locator('#ly_live').check()
+  const status = page.locator('#liveStatus'), rows = page.locator('.live-row'), groups = page.locator('.live-grp-h')
+  await expect(status).toContainText('4 trains on this line')
+  // the whole line at a glance, then one group per direction, along the line by default
+  await expect(page.locator('#liveSum')).toContainText(/Now.*\d+ (Excellent|Good|Usable|Poor|Outage)/)
+  await expect(groups).toHaveCount(2)
+  await expect(groups.first()).toContainText('Towards')
+  await expect(groups.first()).toContainText('3')
+  const order = () => rows.evaluateAll(bs => bs.map(b => b.querySelector('b')!.textContent))
+  expect(await order()).toEqual(['1A03', '1A02', '1A01', '1B01'])
+  await expect(rows.nth(1)).toContainText('+6')
+  await page.locator('#liveSort').selectOption('delay')
+  expect(await order()).toEqual(['1A02', '1A03', '1A01', '1B01'])   // the late one first, the rest in line order
+
+  // following one opens what it meets next: the next 20 minutes of Wi-Fi and its stops (its full calls asked for)
+  await rows.filter({ hasText: '1A01' }).click()
+  const detail = page.locator('.live-detail')
+  await expect(detail).toHaveCount(1)
+  await expect(detail).toContainText('Next 20 min')
+  await expect(detail.locator('.ld-lines li').first()).toContainText(/(Excellent|Good|Usable|Poor|Outage) (now|for the next)/)
+  await expect(detail.locator('.ld-stops li')).toHaveCount(1)
+  await expect(detail).toContainText('Last stop on this route')
+  expect(serviceAsked).toBe('gb-nr:1A01:2026-12-17')
+  await expect(page.locator('#liveChipText')).toContainText('Following 1A01')
+
+  // the trains are on the strip too: a click on one follows it
+  const strip = await page.evaluate(() => {
+    const st = (window as any).__tls.store.state, c = document.getElementById('tl')!.getBoundingClientRect()
+    const mk = (window as any).__tls.live.strip().find((m: any) => m.label === '1A03')
+    return { x: c.left + 78 + mk.m / st.data.meta.length_m * (c.width - 78 - 12), y: c.top + 10 }
+  })
+  await page.mouse.click(strip.x, strip.y)
+  await expect(page.locator('#liveChipText')).toContainText('Following 1A03')
+  await expect(rows.filter({ hasText: '1A03' })).toHaveAttribute('aria-pressed', 'true')
+
+  // the sort is kept
+  await page.reload()
+  await expect(page.locator('#kpis .kpi')).toHaveCount(6)
+  await expect(page.locator('#liveSort')).toHaveValue('delay')
 })

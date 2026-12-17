@@ -2,7 +2,7 @@
  *  site's Cloudflare Worker (worker/index.ts) and in the Vite dev server, so the Realtime Trains token stays on the
  *  server: RTT's terms forbid putting it in a page. The viewer fetches Amtraker itself (no key, open to browsers) and
  *  comes here for the US only when that fails. */
-import { AMTRAKER_ATTRIBUTION, AMTRAKER_URL, fromAmtraker, fromRttBoards, RTT_ATTRIBUTION, RTT_BASE, type LiveFeed } from './feed'
+import { AMTRAKER_ATTRIBUTION, AMTRAKER_URL, fromAmtraker, fromRttBoards, fromRttService, RTT_ATTRIBUTION, RTT_BASE, type LiveFeed } from './feed'
 
 export interface LiveEnv { RTT_TOKEN?: string }
 export interface LiveAnswer { status: number; feed: LiveFeed; maxAge: number }
@@ -59,6 +59,7 @@ export async function liveFeed(q: URLSearchParams, env: LiveEnv, doFetch: typeof
   const codes = [...new Set((q.get('stations') ?? '').toUpperCase().split(',').filter(c => CODE.test(c)))].slice(0, 80)
   const at = new Date(now).toISOString()
   const answer = (status: number, f: Omit<LiveFeed, 'fetchedAt'>, maxAge = 60): LiveAnswer => ({ status, feed: { ...f, fetchedAt: at }, maxAge })
+  if (q.has('service')) return serviceFeed(country, q.get('service') ?? '', env, doFetch, answer, now)
   if (!codes.length) return answer(400, { status: 'unavailable', source: '', attribution: '', message: 'Give the route\'s station codes as ?stations=A,B,C.', trains: [] }, 0)
 
   if (country === 'US') {
@@ -110,4 +111,25 @@ export async function liveFeed(q: URLSearchParams, env: LiveEnv, doFetch: typeof
     status: 'unsupported', source: '', attribution: '', trains: [],
     message: country === 'DE' ? 'Live trains for Germany are not connected yet: Deutsche Bahn\'s Timetables API needs DB API Marketplace keys.' : `There is no live train feed for ${country || 'this country'} yet.`,
   }, 3600)
+}
+
+/** GET /api/live?country=GB&service=gb-nr:P12345:2026-12-17: one train with all its calls (for the train being followed:
+ *  the boards only see it at the stations they ask). */
+async function serviceFeed(country: string, id: string, env: LiveEnv, doFetch: typeof fetch,
+  answer: (status: number, f: Omit<LiveFeed, 'fetchedAt'>, maxAge?: number) => LiveAnswer, now: number): Promise<LiveAnswer> {
+  const base = { source: 'Realtime Trains', attribution: RTT_ATTRIBUTION }
+  const m = /^(?:gb-nr:)?([A-Za-z0-9]{1,12}):(\d{4}-\d{2}-\d{2})$/.exec(id)
+  if (country !== 'GB' || !m) return answer(400, { ...base, status: 'unavailable', message: 'Give a GB service as ?service=gb-nr:<identity>:<date>.', trains: [] }, 0)
+  const token = env.RTT_TOKEN?.trim()
+  if (!token) return answer(200, { ...base, status: 'no_key', message: 'GB live trains need a Realtime Trains API token, kept on the server as RTT_TOKEN (see docs/hosting.md).', trains: [] }, 300)
+  try {
+    const res = await rttGet(`/gb-nr/service?identity=${m[1]}&departureDate=${m[2]}`, token, doFetch, now)
+    if (res.status === 401 || res.status === 403) return answer(200, { ...base, status: 'no_key', message: 'Realtime Trains refused the token in RTT_TOKEN: check it at api-portal.rtt.io.', trains: [] }, 300)
+    if (res.status === 429) { const wait = Math.max(60, Number(res.headers.get('retry-after')) || 0); return answer(200, { ...base, status: 'rate_limited', retryAfterS: wait, message: 'Realtime Trains asked us to slow down.', trains: [] }, Math.min(wait, 3600)) }
+    const train = res.ok ? fromRttService(await res.json().catch(() => null), id.startsWith('gb-nr:') ? id : `gb-nr:${id}`) : null
+    if (!train) return answer(200, { ...base, status: 'unavailable', message: `Realtime Trains answered ${res.status} for this train.`, trains: [] }, 30)
+    return answer(200, { ...base, status: 'ok', trains: [train] }, 60)
+  } catch (e) {
+    return answer(200, { ...base, status: 'unavailable', message: `Realtime Trains could not be reached (${(e as Error).name}).`, trains: [] }, 30)
+  }
 }

@@ -3,6 +3,7 @@ import { CLASS_NAMES, CLASS_VARS, CONF_VARS, WIFI_CLASSES, classOf, confStep, cs
 import { indexAtDistance } from '../data'
 import { esc } from '../html'
 import { envText } from './inspector'
+import type { StripMark } from './live'
 
 const GL = 78, GR = 12          // gutters: lane labels on the left, breathing room on the right
 
@@ -19,6 +20,8 @@ export function initTimeline(store: Store, onSeek: (i: number) => void) {
   let hoverM: number | null = null
   let view: [number, number] = [0, 0]            // visible distance range in metres; [0,0] = whole route
   let drag: { from: number; to: number } | null = null
+  // live trains on the Wi-Fi strip: where each is, pointing the way it runs; a click follows it
+  let live: { marks: () => StripMark[]; pick: (id: string) => void } | null = null
 
   const lanesOf = () => {
     const out: { key: string; label: string }[] = [{ key: 'wan', label: 'Wi-Fi' }]
@@ -131,6 +134,17 @@ export function initTimeline(store: Store, onSeek: (i: number) => void) {
       ctx.strokeStyle = cssVar('--accent'); ctx.lineWidth = 1
       ctx.beginPath(); ctx.moveTo(x0, 2); ctx.lineTo(x0, axisY); ctx.moveTo(x1, 2); ctx.lineTo(x1, axisY); ctx.stroke()
     }
+    if (live) {
+      const lane = geom().rows[0], cy = lane.y + lane.h / 2
+      const ink = cssVar('--text'), ring = cssVar('--surface'), acc = cssVar('--accent')
+      for (const mk of live.marks()) {
+        if (mk.m < m0 || mk.m > m1) continue
+        const x = mToX(mk.m), w = mk.on ? 6 : 5, h = mk.on ? 6 : 5
+        ctx.beginPath(); ctx.moveTo(x + mk.dir * w, cy); ctx.lineTo(x - mk.dir * w, cy - h); ctx.lineTo(x - mk.dir * w, cy + h); ctx.closePath()
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3; ctx.strokeStyle = ring; ctx.stroke()
+        ctx.fillStyle = mk.on ? acc : ink; ctx.fill()
+      }
+    }
     const pm = d.distance[i]
     if (pm >= m0 && pm <= m1) {
       const x = mToX(pm), acc = cssVar('--accent')
@@ -153,6 +167,23 @@ export function initTimeline(store: Store, onSeek: (i: number) => void) {
       ctx.fillStyle = cssVar('--accent'); ctx.globalAlpha = .12; ctx.fillRect(GL + 4, 3, w, 14); ctx.globalAlpha = 1
       ctx.fillStyle = cssVar('--accent'); ctx.fillText(label, GL + 10, 10)
     }
+  }
+
+  /** The live train under the pointer on the Wi-Fi strip, if any. */
+  function markAt(x: number, y: number): StripMark | null {
+    if (!live || !W) return null
+    const lane = geom().rows[0]
+    if (y < lane.y - 4 || y > lane.y + lane.h + 4) return null
+    const [m0, m1] = range()
+    let best: StripMark | null = null, bd = 8
+    for (const mk of live.marks()) { if (mk.m < m0 || mk.m > m1) continue; const dx = Math.abs(mToX(mk.m) - x); if (dx < bd) { bd = dx; best = mk } }
+    return best
+  }
+  function showMarkTip(x: number, mk: StripMark) {
+    tip.innerHTML = `<div class="row hd"><span>${esc(mk.text)}</span></div><div class="row"><span>${mk.on ? 'Following · click to stop' : 'Click to follow this train'}</span></div>`
+    tip.style.display = 'block'
+    const tw = tip.offsetWidth
+    tip.style.left = `${Math.min(W - tw - 4, Math.max(0, x - tw / 2))}px`; tip.style.top = '-6px'
   }
 
   function showTip(x: number) {
@@ -181,7 +212,9 @@ export function initTimeline(store: Store, onSeek: (i: number) => void) {
     if (x < GL || x > W - GR) { hoverM = null; tip.style.display = 'none'; return }
     hoverM = xToM(x)
     if (drag) { drag.to = hoverM; tip.style.display = 'none'; return }
-    showTip(x)
+    const mk = markAt(x, e.clientY - canvas.getBoundingClientRect().top)
+    canvas.style.cursor = mk ? 'pointer' : ''
+    if (mk) showMarkTip(x, mk); else showTip(x)
   })
   canvas.addEventListener('pointerup', e => {
     if (!drag) return
@@ -190,7 +223,9 @@ export function initTimeline(store: Store, onSeek: (i: number) => void) {
     const [a, b] = [Math.min(drag.from, drag.to), Math.max(drag.from, drag.to)]
     drag = null
     if (spanPx > 8) { view = [a, b]; drawBase() }                        // brush → zoom to selection
-    else if (x >= GL && x <= W - GR) {                                    // click → seek + inspect
+    else if (x >= GL && x <= W - GR) {                                    // click → follow a live train, else seek + inspect
+      const mk = markAt(x, e.clientY - canvas.getBoundingClientRect().top)
+      if (mk) { live!.pick(mk.id); return }
       const i = indexAtDistance(store.state.data.distance, xToM(x))
       onSeek(i); store.set({ selected: i })
     }
@@ -214,5 +249,5 @@ export function initTimeline(store: Store, onSeek: (i: number) => void) {
   new ResizeObserver(() => drawBase()).observe(canvas)
   document.fonts?.ready.then(() => drawBase())                           // redraw once the bundled faces are in, in case the first pass used a fallback
   store.on((_s, changed) => { if (changed.has('sim') || changed.has('metric') || changed.has('theme') || changed.has('linkVisible') || changed.has('data')) drawBase() })
-  return { draw, redraw: drawBase }
+  return { draw, redraw: drawBase, setLive: (marks: () => StripMark[], pick: (id: string) => void) => { live = { marks, pick } } }
 }
