@@ -520,3 +520,53 @@ test('live trains are listed with the connection where they are, and one can be 
   await page.locator('#liveChipStop').click()
   await expect(page.locator('#liveChip')).toBeHidden()
 })
+
+test('live trains can be filtered by operator, on the list and kept for the route', async ({ page }) => {
+  await page.route('**/api/live?**', async route => {
+    const [a, b] = new URL(route.request().url()).searchParams.get('stations')!.split(',')
+    const at = (m: number) => new Date(Date.now() + m * 60_000).toISOString()
+    const run = (id: string, label: string, operator: string | undefined, from: string, to: string, off: number) =>
+      ({ id, label, operator, calls: [{ code: from, dep: { sch: at(-off), act: at(-off) } }, { code: to, arr: { sch: at(20 - off), est: at(20 - off) } }] })
+    return route.fulfill({ json: { status: 'ok', source: 'Realtime Trains', attribution: 'Times: Realtime Trains', fetchedAt: at(0), trains: [
+      run('gb-nr:P1:2026-12-17', '1S10', 'LNER', a, b, 10), run('gb-nr:P3:2026-12-17', '1S12', 'LNER', a, b, 4),
+      run('gb-nr:P2:2026-12-17', '1E99', 'Grand Central', b, a, 6), run('gb-nr:P4:2026-12-17', '5Z01', undefined, b, a, 12),
+    ] } })
+  })
+  await page.locator('.rail-btn[data-panel="live"]').click()
+  const status = page.locator('#liveStatus'), rows = page.locator('.live-row'), chips = page.locator('#liveOps .live-op')
+  const chip = (name: string) => chips.filter({ hasText: name })
+  await page.locator('#ly_live').uncheck()
+  await page.locator('#ly_live').check()           // asks the feed again, now with the trains above
+  await expect(status).toContainText('4 trains on this line')
+  // one chip per operator, most trains first and trains with no operator last
+  await expect(chips).toHaveText(['All 4', 'LNER 2', 'Grand Central 1', 'Other 1'])
+  await expect(chip('All')).toHaveAttribute('aria-pressed', 'true')
+
+  await chip('LNER').click()
+  await expect(chip('LNER')).toHaveAttribute('aria-pressed', 'true')
+  await expect(chip('All')).toHaveAttribute('aria-pressed', 'false')
+  await expect(rows).toHaveCount(2)
+  await expect(status).toContainText('2 of 4 trains on this line')
+  await expect(chip('LNER')).toBeFocused()        // the redraw keeps keyboard focus on the chip
+  await chip('Grand Central').click()
+  await expect(rows).toHaveCount(3)
+  await expect(rows.filter({ hasText: '1E99' })).toHaveCount(1)
+
+  // following a train and then filtering its operator out lets it go
+  await rows.filter({ hasText: '1E99' }).click()
+  await expect(page.locator('#liveChipText')).toContainText('Following 1E99')
+  await chip('Grand Central').click()
+  await expect(page.locator('#liveChip')).toBeHidden()
+  await expect(rows).toHaveCount(2)
+
+  // the filter is kept for this route
+  await page.reload()
+  await expect(page.locator('#kpis .kpi')).toHaveCount(6)
+  await page.locator('.rail-btn[data-panel="live"]').click()
+  await expect(status).toContainText('2 of 4 trains on this line')
+  await expect(chip('LNER')).toHaveAttribute('aria-pressed', 'true')
+  await chip('All').click()
+  await expect(rows).toHaveCount(4)
+  await expect(status).toContainText('4 trains on this line')
+  expect(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('tls-live-ops')))).toEqual([])
+})

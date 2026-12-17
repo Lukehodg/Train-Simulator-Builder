@@ -269,6 +269,13 @@ h4 { margin: var(--s4) 0 var(--s2); }
 
 /* Live trains: the panel's list and the chip on the map while following one */
 .live-status { margin: var(--s1) 6px var(--s2); }
+.live-ops { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 6px var(--s2); }
+.live-op { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 3px 9px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: transparent;
+  font-size: var(--t-micro); line-height: 1.2; color: var(--muted); text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+.live-op:hover { color: var(--ink); border-color: var(--muted); }
+.live-op[aria-pressed="true"] { background: var(--surface); color: var(--ink); border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.live-op-n { color: var(--faint); font-variant-numeric: tabular-nums; }
+.live-op[aria-pressed="true"] .live-op-n { color: var(--muted); }
 .live-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .live-row { display: grid; grid-template-columns: 12px 1fr; gap: var(--s2); width: 100%; text-align: left; padding: 7px 6px; border: 1px solid transparent; border-radius: var(--r-ctl);
   background: none; color: inherit; font: inherit; cursor: pointer; }

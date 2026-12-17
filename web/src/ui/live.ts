@@ -9,11 +9,13 @@ import { poseAt } from '../map/environment'
 import { labelFace } from '../map/layers'
 import { CLASS_VARS, WIFI_CLASSES, palette, wifiToClass } from '../sim/classify'
 import type { Store } from '../state'
+import type { LiveTrain } from '../live/feed'
 
 const $ = (id: string) => document.getElementById(id)!
 const REFRESH_MS = 60_000
 const MOVE_MS = 10_000          // trains placed by their times move along between refreshes
 const STORE_KEY = 'tls-live'
+const OTHER = 'Other'           // trains the feed gives no operator for
 // a train's front, drawn in the ring colour on the disc that carries the connection's colour
 const GLYPH = { id: 'train', width: 48, height: 48, mask: true, url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">'
@@ -37,13 +39,24 @@ export function initLive(store: Store, hooks: LiveHooks) {
   const codes = [...new Set(meta.stations.map(s => (s.crs ?? '').toUpperCase()).filter(c => /^[A-Z0-9]{2,8}$/.test(c)))]
   const nameOf = new Map(meta.stations.map(s => [(s.crs ?? '').toUpperCase(), s.name]))
   const box = $('ly_live') as HTMLInputElement, list = $('liveList'), status = $('liveStatus'), src = $('liveSrc')
-  const chip = $('liveChip'), chipText = $('liveChipText')
+  const chip = $('liveChip'), chipText = $('liveChipText'), ops = $('liveOps')
 
   let enabled = true
   try { enabled = localStorage.getItem(STORE_KEY) !== 'off' } catch {}
   box.checked = enabled
   let feed: LiveFeed | null = null, failed = '', placed: PlacedTrain[] = []
   let following: string | null = null, lastFetch = 0, timer = 0, inFlight = false, version = 0, ourSeek = false
+
+  // the operator filter: none picked shows every train; it is kept per route, as each line has its own operators
+  const opsKey = `${STORE_KEY}-ops:${meta.route.id}`
+  const opOf = (t: LiveTrain) => t.operator?.trim() || OTHER
+  let only = new Set<string>()
+  try {
+    const saved = JSON.parse(localStorage.getItem(opsKey) ?? '[]')
+    if (Array.isArray(saved)) only = new Set(saved.filter((x): x is string => typeof x === 'string' && x.length <= 60).slice(0, 30))
+  } catch {}
+  const shown = () => (only.size ? placed.filter(p => only.has(opOf(p.train))) : placed)
+  let opsHtml = ''
 
   // ---- the feed --------------------------------------------------------------------------------
   const load = async (): Promise<LiveFeed> => {
@@ -135,14 +148,22 @@ export function initLive(store: Store, hooks: LiveHooks) {
     else if (failed) msg = `Live trains could not be loaded (${failed}). Trying again in a minute.`
     else if (!feed) msg = 'Looking for trains…'
     else if (feed.status !== 'ok') msg = feed.message ?? 'No live trains for this route.'
-    else msg = `${placed.length ? `${plural(placed.length, 'train')} on this line` : 'No trains on this line right now'} · updated ${clock}${feed.message ? `. ${feed.message}` : ''}`
+    else {
+      const n = shown().length
+      const count = !placed.length ? 'No trains on this line right now'
+        : !only.size ? `${plural(placed.length, 'train')} on this line`
+        : n ? `${n} of ${plural(placed.length, 'train')} on this line`
+        : `None from the operators picked (${plural(placed.length, 'train')} on this line)`
+      msg = `${count} · updated ${clock}${feed.message ? `. ${feed.message}` : ''}`
+    }
     const said = note ? `${note} ${msg}` : msg
     if (status.textContent !== said) status.textContent = said   // a live region: only a change is announced
     labels.clear()
     for (const p of placed) labels.set(p.train.id, p.train.label)
     // the list is redrawn as the trains move: keep keyboard focus on the same train
+    renderOps()
     const focused = (document.activeElement as HTMLElement | null)?.closest?.('#liveList button[data-train]')?.getAttribute('data-train')
-    list.innerHTML = placed.map(p => {
+    list.innerHTML = shown().map(p => {
       const t = p.train, r = readout(p), on = t.id === following
       const towards = t.destination ? `to ${t.destination}` : p.dir === 1 ? `towards ${meta.stations[meta.stations.length - 1]?.name ?? ''}` : `towards ${meta.stations[0]?.name ?? ''}`
       const late = delayText(p.delay)
@@ -159,6 +180,33 @@ export function initLive(store: Store, hooks: LiveHooks) {
     chip.hidden = !f
     if (f) chipText.textContent = `Following ${f.train.label}${lateSuffix(f)} · ${readout(f).text}`
   }
+  // one chip per operator on the line now (and any picked that have none right now), most trains first
+  const renderOps = () => {
+    const count = new Map<string, number>()
+    for (const p of placed) count.set(opOf(p.train), (count.get(opOf(p.train)) ?? 0) + 1)
+    for (const o of only) if (!count.has(o)) count.set(o, 0)
+    const names = [...count.keys()].sort((a, b) => (a === OTHER ? 1 : 0) - (b === OTHER ? 1 : 0) || count.get(b)! - count.get(a)! || a.localeCompare(b))
+    const chipHtml = (op: string | null, label: string, n: number, on: boolean) =>
+      `<button type="button" class="live-op" ${op == null ? 'data-all' : `data-op="${esc(op)}"`} aria-pressed="${on}">${esc(label)} <span class="live-op-n">${n}</span></button>`
+    // nothing to choose between: off, no trains, or one operator and no filter set
+    const html = !enabled || !placed.length || (count.size < 2 && !only.size) ? ''
+      : chipHtml(null, 'All', placed.length, !only.size) + names.map(o => chipHtml(o, o, count.get(o)!, only.has(o))).join('')
+    ops.hidden = !html
+    if (html === opsHtml) return                     // unchanged: leave the buttons (and keyboard focus) alone
+    const el = document.activeElement as HTMLElement | null
+    const focused = el && ops.contains(el) ? (el.dataset.op ?? (el.hasAttribute('data-all') ? '' : null)) : null
+    ops.innerHTML = opsHtml = html
+    if (focused != null) [...ops.querySelectorAll<HTMLElement>('button')].find(b => (b.dataset.op ?? '') === focused)?.focus()
+  }
+  const pickOp = (op: string | null) => {
+    if (op == null) only.clear()
+    else if (only.has(op)) only.delete(op)
+    else only.add(op)
+    try { only.size ? localStorage.setItem(opsKey, JSON.stringify([...only])) : localStorage.removeItem(opsKey) } catch {}
+    // a followed train that the filter now hides is let go
+    if (following && !shown().some(p => p.train.id === following)) stopFollowing()
+    version++; render()
+  }
   const lateSuffix = (p: PlacedTrain) => { const d = delayText(p.delay); return d ? ` · ${d}` : '' }
 
   list.addEventListener('click', e => {
@@ -166,6 +214,10 @@ export function initLive(store: Store, hooks: LiveHooks) {
     if (b) follow(b.dataset.train!)
   })
   $('liveChipStop').addEventListener('click', () => { stopFollowing(); render() })
+  ops.addEventListener('click', e => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button.live-op')
+    if (b) pickOp(b.hasAttribute('data-all') ? null : b.dataset.op ?? null)
+  })
   box.addEventListener('change', () => {
     enabled = box.checked
     try { localStorage.setItem(STORE_KEY, enabled ? 'on' : 'off') } catch {}
@@ -181,12 +233,13 @@ export function initLive(store: Store, hooks: LiveHooks) {
   // ---- map -------------------------------------------------------------------------------------
   let cache: { key: string; layers: Layer[] } | null = null
   const layers = (useTerrain: boolean, zoom: number): Layer[] => {
-    if (!enabled || !placed.length) return []
+    const trains = shown()
+    if (!enabled || !trains.length) return []
     const showLabels = zoom >= 7.5   // further out they crowd the station names; the list and the tooltips name them
     const key = `${version}|${useTerrain}|${showLabels}|${store.state.theme}`
     if (cache?.key === key) return cache.layers
     const pal = palette(), st = store.state
-    const marks: Marker[] = placed.map(p => {
+    const marks: Marker[] = trains.map(p => {
       const pose = poseAt(st, p.dist, useTerrain)
       const late = p.delay != null && p.delay > 1 ? ` +${p.delay}` : ''
       return { live: true, p, position: [pose.lon, pose.lat, pose.z + 8], cls: wifiToClass(st.sim.wifiClass[p.i]), text: `${p.train.label}${late}` }
