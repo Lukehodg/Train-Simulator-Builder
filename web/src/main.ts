@@ -114,21 +114,21 @@ async function main() {
     for (const p of m.providers) lv[p.id] = linkFitted(m, p)          // presets, designs and the satellite switch set the ticks too
     store.set({ data: d, scenario: sc, sim: simulate(d, sc), linkVisible: lv }); syncSelects()
   }
-  // A tick on the left fits or removes one link: a mobile network (fitted_networks) or a satellite terminal.
-  const setLinkFitted = (id: string, on: boolean) => {
-    const m: Meta = JSON.parse(JSON.stringify(store.state.data.meta)), p = m.providers.find(x => x.id === id)
-    if (!p) return
-    if (p.type === 'cellular') {
-      const all = m.providers.filter(x => x.type === 'cellular').map(x => x.id), cur: string[] = m.sim.cellular.fitted_networks ?? all
-      const next = all.filter(x => (x === id ? on : cur.includes(x)))
-      m.sim.cellular.fitted_networks = next.length === all.length ? null : next      // null = every network, as the baseline
-    } else {
-      p.enabled = on
-      if (on) m.sim.satcom_enabled = true
-      else if (!m.providers.some(x => x.type === 'satcom' && x.enabled !== false)) m.sim.satcom_enabled = false
-    }
+  // Fit or remove links: mobile networks (fitted_networks) and satellite terminals. Links not named keep their state.
+  const setLinks = (on: Record<string, boolean>) => {
+    const m: Meta = JSON.parse(JSON.stringify(store.state.data.meta))
+    if (!m.providers.some(x => x.id in on)) return
+    const all = m.providers.filter(x => x.type === 'cellular').map(x => x.id), cur: string[] = m.sim.cellular.fitted_networks ?? all
+    const next = all.filter(x => (x in on ? on[x] : cur.includes(x)))
+    m.sim.cellular.fitted_networks = next.length === all.length ? null : next        // null = every network, as the baseline
+    const sats = m.providers.filter(x => x.type !== 'cellular' && x.id in on)
+    for (const p of sats) p.enabled = on[p.id]
+    if (sats.some(p => p.enabled)) m.sim.satcom_enabled = true
+    else if (sats.length && !m.providers.some(x => x.type !== 'cellular' && x.enabled !== false)) m.sim.satcom_enabled = false
     rerun(m, store.state.scenario); renderTrainTab(); renderScenario()
   }
+  // A tick on the left fits or removes one link.
+  const setLinkFitted = (id: string, on: boolean) => setLinks({ [id]: on })
   const applyPreset = (name: string) => {
     const pr = baselineMeta.sim.presets?.[name]
     if (name === 'design') {
@@ -286,6 +286,7 @@ async function main() {
   const stats = initStats(store, {
     setVehicle: v => { const el = $('vehicle') as HTMLSelectElement; el.value = v; el.dispatchEvent(new Event('change')) },
     setLinkFitted,
+    setLinks,
     describe: () => $('scenarioSummary').textContent ?? '',
     onToggle: open => { if (!open) window.dispatchEvent(new Event('tls-layout')) },
   })
@@ -313,8 +314,8 @@ async function main() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closeHelp(); setPopover(false, true); reports.set(false, true); return }
     if (!help.hidden) return                                  // the dialog is modal: no app shortcuts behind it
-    if (stats.isOpen()) { if (e.key === '?') openHelp(); return }   // playback keys belong to the map view
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
+    if (stats.isOpen()) { if (e.key === '?') openHelp(); return }   // playback keys belong to the map view
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const step = e.shiftKey ? 600 : 60, rates = speedBtns.map(b => Number(b.dataset.v)), k = rates.indexOf(store.state.speed)
     if (e.key === ' ') { e.preventDefault(); store.set({ playing: !store.state.playing }); setPlayIcon() }

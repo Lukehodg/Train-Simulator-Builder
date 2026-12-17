@@ -191,6 +191,7 @@ test('names from the route data are shown as text, never as markup', async ({ pa
   const meta = JSON.parse(readFileSync(path.resolve('tests/.generated', 'meta.json'), 'utf-8'))
   const tag = (id: string) => `<img id="${id}" src="data:," onerror="window.__xss=1">`
   meta.stations[1].name = `Halt ${tag('xss-station')}`
+  meta.stations[0].name = `${meta.stations[0].name} ${tag('xss-stop')}`
   meta.providers[0].name = `${meta.providers[0].name} ${tag('xss-provider')}`
   meta.warnings = [...(meta.warnings ?? []), `Check ${tag('xss-warning')}`]
   await page.route(url => /\/data\/[^/]+\/meta\.json$/.test(url.pathname), route => route.fulfill({ json: meta }))
@@ -204,7 +205,10 @@ test('names from the route data are shown as text, never as markup', async ({ pa
   await expect(page.locator('#liveLinks')).toContainText('<img id="xss-provider"')
   await page.locator('#viewSwitch button[data-view="stats"]').click()
   await expect(page.locator('#statsView .st-chips')).toContainText('<img id="xss-provider"')
-  await expect(page.locator('#statsView .st-table').first()).toContainText('<img id="xss-provider"')
+  await expect(page.locator('section[aria-labelledby="stLinkH"] .st-table')).toContainText('<img id="xss-provider"')
+  await expect(page.locator('#stLegsBody')).toContainText('<img id="xss-stop"')
+  await expect(page.locator('#stMixBody')).toHaveAttribute('aria-busy', 'false', { timeout: 30000 })
+  await expect(page.locator('#stMixBody')).toContainText('<img id="xss-provider"')
   await expect(page.locator('[id^="xss-"]')).toHaveCount(0)
   expect(await page.evaluate(() => (window as any).__xss)).toBeUndefined()
 })
@@ -362,6 +366,10 @@ test('a link with view=stats opens on the Statistics view, and a route without c
   await expect(page.locator('#statsView')).toBeVisible()
   await expect(page.locator('#statsView .st-kpi')).toHaveCount(6)
   await expect(page.locator('#statsView')).toContainText('No field measurements calibrate this route')
+  // with no calibration error to go on, the range assumes the model's uncalibrated error and says so
+  await expect(page.locator('#stRangeBody')).toHaveAttribute('aria-busy', 'false', { timeout: 30000 })
+  await expect(page.locator('#stRangeBody thead')).toContainText('14 dB weaker')
+  await expect(page.locator('#statsView')).toContainText('No drive measurements calibrate this route, so the range assumes 14 dB')
 })
 
 // Many route files list only the calls: the along-route chart then has no passing stations to label.
@@ -373,4 +381,84 @@ test('the Statistics view opens on a route with no passing stations', async ({ p
   await expect(page.locator('#statsView .st-kpi')).toHaveCount(6)
   await expect(page.locator('#statsView .st-pass')).toHaveCount(0)
   await expect(page.locator('#statsView .st-stn').first()).toBeVisible()
+})
+
+test('the Statistics view says what the connection is good for, leg by leg, with thresholds that can be changed', async ({ page }) => {
+  await page.goto('/?view=stats')
+  const use = page.locator('#stUseBody'), legs = page.locator('#stLegsBody')
+  await expect(use.locator('tbody tr')).toHaveCount(5)                       // the train link, then four activities
+  await expect(use.locator('tbody .st-act')).toHaveText(['Train link ≥ 20 Mbps', 'Messaging & email', 'Web browsing', 'Video call', 'HD streaming, 720p'])
+  await expect(use.locator('.st-strip')).toHaveCount(5)
+  await expect(use.locator('tbody tr').nth(3)).toContainText('1.5 Mbps · 150 ms · 1 %')
+  await expect(legs.locator('tbody tr')).toHaveCount(6)                      // seven calling points
+  await expect(legs.locator('thead')).toContainText('Video call works')
+  await expect(legs.locator('tbody tr').first()).toContainText('09:00–09:45')
+
+  // a video call that needs 1000 Mbps per passenger never works, here and leg by leg
+  await page.locator('#stTh summary').click()
+  await page.locator('input[name="call.mbps"]').fill('1000')
+  await expect(use.locator('tbody tr').nth(3)).toContainText('never works')
+  await expect(use.locator('tbody tr').nth(3)).toContainText('1000 Mbps · 150 ms · 1 %')
+  await expect(legs.locator('tbody tr').first().locator('td.st-strong')).toHaveText('0.0 %')
+  await expect(page.locator('#stTh summary')).toContainText('changed')
+  await expect(page.locator('input[name="call.mbps"]')).toBeFocused()        // typing is not interrupted by the redraw
+  expect(await page.evaluate(() => localStorage.getItem('tls-stats-needs'))).toContain('1000')
+
+  // the leg table can follow another activity
+  await page.locator('#stLegAct').selectOption('link')
+  await expect(legs.locator('thead')).toContainText('≥ 20 Mbps works')
+
+  // the thresholds are kept for the next visit, and reset puts the defaults back
+  await page.reload()
+  await expect(page.locator('#stUseBody tbody tr').nth(3)).toContainText('never works')
+  await page.locator('#stTh summary').click()
+  await page.locator('#stThReset').click()
+  await expect(page.locator('#stUseBody tbody tr').nth(3)).not.toContainText('never works')
+  await expect(page.locator('input[name="call.mbps"]')).toHaveValue('1.5')
+  await expect(page.locator('#stTh')).toHaveAttribute('open', '')
+  expect(await page.evaluate(() => localStorage.getItem('tls-stats-needs'))).toBeNull()
+
+  // the jump row takes the keyboard to a section
+  await page.locator('[data-jump="stLegsH"]').click()
+  await expect(page.locator('#stLegsH')).toBeFocused()
+})
+
+test('the Statistics view runs every mix of links, and one can be fitted from it', async ({ page }) => {
+  await page.goto('/?view=stats')
+  const mix = page.locator('#stMixBody')
+  await expect(mix).toHaveAttribute('aria-busy', 'false', { timeout: 30000 })
+  await expect(mix.locator('.st-steps li')).toHaveCount(4)                     // best one, two, three and four networks
+  const best = mix.locator('.st-mtable').first()                               // the best mix at each size (the full ranking is folded away)
+  await expect(best.locator('tr.st-cur')).toContainText('Four networks + satellite')
+  await expect(best.locator('tr.st-cur')).toContainText('Fitted now')
+  await mix.locator('#stMixAll summary').click()
+  await expect(mix.locator('#stMixAll summary')).toHaveText('All 31 mixes, ranked')
+  await expect(mix.locator('#stMixAll tbody tr')).toHaveCount(31)
+
+  // fit the best single network: the whole app follows, and the mixes need no re-run
+  const one = best.locator('tbody tr', { hasText: 'One network' }).filter({ hasNotText: 'satellite' })
+  const name = (await one.locator('.st-mix').textContent())!.trim()
+  await one.locator('button[data-mix]').click()
+  await expect(page.locator('#stMixBody .st-mtable').first().locator('tr.st-cur')).toContainText('One network')
+  await expect(page.locator('#stMixBody')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('#stMixH')).toBeFocused()
+  await expect(page.locator('#statsView .st-chip[aria-pressed="true"]')).toHaveCount(1)
+  await expect(page.locator('#statsView .st-chip[aria-pressed="true"]')).toHaveText(name)
+  await expect(page.locator('#statsView .st-hm-name')).toHaveCount(1)
+})
+
+test('the Statistics view shows how far the figures could move with the calibration error', async ({ page }) => {
+  await page.goto('/?view=stats')
+  const range = page.locator('#stRangeBody')
+  await expect(range).toHaveAttribute('aria-busy', 'false', { timeout: 30000 })
+  await expect(range.locator('thead')).toContainText('10.7 dB weaker')
+  await expect(range.locator('thead')).toContainText('10.7 dB stronger')
+  await expect(range.locator('tbody tr')).toHaveCount(8)
+  await expect(page.locator('#statsView')).toContainText('Measured signal has averaged 4.3 dB stronger than predicted')
+  // the same range as a band on the along-route chart, in its legend and its tooltip
+  await expect(page.locator('#stChart .st-band')).toHaveCount(1)
+  await expect(page.locator('#stBandKey')).toBeVisible()
+  await expect(page.locator('#stBandKey')).toHaveText('Range ±10.7 dB')
+  await page.locator('#stChart').focus()
+  await expect(page.locator('#stTip')).toContainText('Range ±10.7 dB')
 })
