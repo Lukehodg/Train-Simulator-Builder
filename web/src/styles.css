@@ -27,6 +27,7 @@
   /* ---- data: mobile networks (towers and serving lines on the map, swatches in the links panel) — all-pairs CVD ΔE 8.3 */
   --net-ee: #11917a; --net-o2: #1f6fd1; --net-three: #a23aa8; --net-vodafone: #e25822;
   --net-telekom: #c4177c;   /* German set (Telekom · O2 · Vodafone) all-pairs CVD-checked with those two */
+  --net-att: #0a7fc2; --net-verizon: #d8361c; --net-tmobile: #bc1a8f;   /* US set: all-pairs CVD ΔE 8.8, normal ΔE 17.8 */
   /* ---- data: capacity heat map, one-hue sequential ramp (0 → 200+ Mbps), light → dark */
   --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #6aabf1; --seq-4: #338ced; --seq-5: #2370cd; --seq-6: #1757ac; --seq-7: #0e3d7e;
   /* ---- data: confidence, one-hue ordinal ramp (low → high), light end ≥ 2:1 on surface */
@@ -64,6 +65,7 @@
   --c-strong: #6ea268; --c-usable: #f6be82; --c-poor: #fc6518; --c-outage: #924c69; --c-unknown: #6b7682;
   --net-ee: #1f9d7f; --net-o2: #3b82e6; --net-three: #b44fb9; --net-vodafone: #e5622f;   /* all-pairs CVD ΔE 8.4 */
   --net-telekom: #e0479a;
+  --net-att: #3a98e0; --net-verizon: #f2583a; --net-tmobile: #dd4aa8;   /* all-pairs CVD ΔE 9.9, normal ΔE 16.4 */
   --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #338ced; --seq-5: #6aabf1; --seq-6: #9dc8f7; --seq-7: #cce3fd;   /* dark: high capacity is the bright end */
   --conf-1: #184f95; --conf-2: #2a78d6; --conf-3: #5598e7; --conf-4: #86b6ef; --conf-5: #b7d3f6;
   --shadow-1: 0 1px 0 rgba(0, 0, 0, .3);
