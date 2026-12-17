@@ -10,6 +10,7 @@ import { parityReport, simulate } from './sim/model'
 import { Store, fmtClock, type State } from './state'
 import { initInspector, showTab } from './ui/inspector'
 import { initRail } from './ui/rail'
+import { initStats } from './ui/stats'
 import { normaliseRegion, regionOf, rememberRoute, renderRegionSwitch, routeForRegion, routeUrl, type CatalogueRoute } from './ui/region'
 import { initReports } from './ui/reports'
 import { trapTab } from './ui/a11y'
@@ -281,6 +282,13 @@ async function main() {
   initRail(store, setLinkFitted)
   const inspector = initInspector(store)
   const timeline = initTimeline(store, i => seek(data.t[i]))
+  // Map / Statistics: the statistics page covers the map, which stops drawing (and the clock stops) while it is open
+  const stats = initStats(store, {
+    setVehicle: v => { const el = $('vehicle') as HTMLSelectElement; el.value = v; el.dispatchEvent(new Event('change')) },
+    setLinkFitted,
+    describe: () => $('scenarioSummary').textContent ?? '',
+    onToggle: open => { if (!open) window.dispatchEvent(new Event('tls-layout')) },
+  })
   const seek = (t: number) => store.set({ t: Math.max(0, Math.min(meta.duration_s, t)) })
 
   // transport
@@ -305,6 +313,7 @@ async function main() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') { closeHelp(); setPopover(false, true); reports.set(false, true); return }
     if (!help.hidden) return                                  // the dialog is modal: no app shortcuts behind it
+    if (stats.isOpen()) { if (e.key === '?') openHelp(); return }   // playback keys belong to the map view
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return
     if (e.ctrlKey || e.metaKey || e.altKey) return
     const step = e.shiftKey ? 600 : 60, rates = speedBtns.map(b => Number(b.dataset.v)), k = rates.indexOf(store.state.speed)
@@ -346,6 +355,7 @@ async function main() {
   // ---- frame loop -----------------------------------------------------------------------------
   let last = performance.now(), uiAt = 0
   function frame(now: number) {
+    if (stats.isOpen()) { last = now; requestAnimationFrame(frame); return }
     const st = store.state
     const dt = Math.min(0.1, (now - last) / 1000); last = now
     if (st.playing) { let t = st.t + dt * st.speed; if (t >= meta.duration_s) { t = meta.duration_s; store.set({ playing: false }); setPlayIcon() } st.t = t }
@@ -445,6 +455,7 @@ function renderHelp(meta: Meta) {
       <li><b>Train and surroundings</b>: the consist follows the loaded Train Studio design (roof units included); rails, catenary, 3D buildings and woodland trees come from the basemap's own vector tiles, so they are real footprints but schematic heights.</li>
       <li><b>Scenario controls</b> re-run the link manager and Wi-Fi model in the browser; the Python pipeline produced the per-link base estimates.</li>
       <li><b>Report</b> downloads the evidence pack (Word report + Excel appendix) pre-built for the standard scenarios; <b>Export</b> saves whatever scenario is on screen as CSV + JSON.</li>
+      <li><b>Stats</b> (top bar) opens whole-route statistics for the scenario on screen: capacity along the route, a heat map per link, link by link figures, why links drop, the data sources and how accurate the model is. The map pauses while it is open.</li>
       <li><b>Confidence</b>: switch the colouring to Confidence to see how much of the route rests on measured, predicted or synthetic inputs.</li>
       <li><b>Keys</b>: <kbd>Space</kbd> play / pause · <kbd>←</kbd> <kbd>→</kbd> ±1 min (<kbd>Shift</kbd> ±10 min) · <kbd>[</kbd> <kbd>]</kbd> playback rate · <kbd>Home</kbd> <kbd>End</kbd> start / end · <kbd>I</kbd> inspector · <kbd>S</kbd> inspect the sample at the train · <kbd>C</kbd> camera view · <kbd>?</kbd> this help · <kbd>Esc</kbd> close. Drag the map to take the camera.</li>
     </ul>
