@@ -1,10 +1,13 @@
 // The hosted viewer: a Cloudflare Workers static-assets site (Cloudflare Pages now lives inside Workers), published by
 // .github/workflows/publish.yml and locked by a Cloudflare Access application (docs/hosting.md).
 // preview_urls is off so there is no second, per-version address that would sit outside the Access rule.
+// The files in web/dist are served as they are; worker/index.ts runs only for /api/* (live trains on the map), which is
+// where the Realtime Trains token lives, as the Worker secret RTT_TOKEN.
 {
   "name": "train-link-simulator",
+  "main": "./worker/index.ts",
   "compatibility_date": "2026-09-01",
-  "assets": { "directory": "./web/dist" },
+  "assets": { "directory": "./web/dist", "binding": "ASSETS", "run_worker_first": ["/api/*"] },
   "workers_dev": true,
   "preview_urls": false
 }

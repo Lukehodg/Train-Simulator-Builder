@@ -9,6 +9,7 @@ import { setBuildings, trackLayers, treeLayer } from './map/environment'
 import { parityReport, simulate } from './sim/model'
 import { Store, fmtClock, type State } from './state'
 import { initInspector, showTab } from './ui/inspector'
+import { initLive } from './ui/live'
 import { initRail } from './ui/rail'
 import { initStats } from './ui/stats'
 import { normaliseRegion, regionOf, rememberRoute, renderRegionSwitch, routeForRegion, routeUrl, type CatalogueRoute } from './ui/region'
@@ -261,6 +262,7 @@ async function main() {
   // ---- map ------------------------------------------------------------------------------------
   const tooltip = (info: PickingInfo) => {
     const o: any = info.object; if (!o) return null
+    if (o.live) { const html = live?.tooltip(info); return html ? { html, style: tipStyle() } : null }
     if (o.key && o.provider) {
       const name = meta.providers.find(p => p.id === o.provider)?.name ?? String(o.provider).toUpperCase()
       const serving = data.base[o.provider]?.cell[indexAtTime(data.t, store.state.t)] === o.key
@@ -270,6 +272,7 @@ async function main() {
     if (o.lane) return { html: `<b>${o.lane === 'wan' ? 'Combined Wi-Fi' : esc(o.lane)}</b> · click to inspect sample`, style: tipStyle() }
     return null
   }
+  let live: ReturnType<typeof initLive> | null = null
   const mapCtx = createMap($('map'), data, theme, tooltip,
     () => showNotice('The basemap could not be loaded, so the map shows a plain background. The simulation is unaffected; reload the page to try the basemap again.'))
   ;(window as any).__tls = { map: mapCtx.map, store, overlay: mapCtx.overlay }
@@ -303,6 +306,8 @@ async function main() {
   const speedBtns = [...document.querySelectorAll<HTMLButtonElement>('#speedSeg button')]
   const setSpeed = (v: number) => { store.set({ speed: v }); speedBtns.forEach(x => { const on = Number(x.dataset.v) === v; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)) }) }
   setSpeed(store.state.speed)
+  // Live trains: following one moves the simulation clock to it (and plays along in real time when it runs our way)
+  live = initLive(store, { seek, setSpeed, setPlaying: on => { store.set({ playing: on }); setPlayIcon() } })
   $('speedSeg').addEventListener('click', e => { const b = (e.target as HTMLElement).closest('button'); if (b) setSpeed(Number(b.dataset.v)) })
   const scrub = $('scrub') as HTMLInputElement
   let scrubbing = false
@@ -365,7 +370,7 @@ async function main() {
     const frac = j > i ? Math.max(0, Math.min(1, (st.t - data.t[i]) / (data.t[j] - data.t[i]))) : 0
     const useTerrain = st.layers.terrain && realTerrain
     const zoom = mapCtx.map.getZoom()
-    mapCtx.setLayers([...staticLayers, ...(st.layers.track ? trackLayers(st, i, useTerrain) : []), ...treeLayer(st, mapCtx.map, i, useTerrain, now), ...cellLayers(st, i, useTerrain), ...trainLayers(st, i, frac, useTerrain, zoom)])
+    mapCtx.setLayers([...staticLayers, ...(st.layers.track ? trackLayers(st, i, useTerrain) : []), ...treeLayer(st, mapCtx.map, i, useTerrain, now), ...cellLayers(st, i, useTerrain), ...trainLayers(st, i, frac, useTerrain, zoom), ...live!.layers(useTerrain, zoom)])
     const lon = data.lon[i] + (data.lon[j] - data.lon[i]) * frac, lat = data.lat[i] + (data.lat[j] - data.lat[i]) * frac
     mapCtx.drive(st.camera, lon, lat, data.bearing[i], dt)
     if (now - uiAt > 100) {
@@ -457,6 +462,7 @@ function renderHelp(meta: Meta) {
       <li><b>Scenario controls</b> re-run the link manager and Wi-Fi model in the browser; the Python pipeline produced the per-link base estimates.</li>
       <li><b>Report</b> downloads the evidence pack (Word report + Excel appendix) pre-built for the standard scenarios; <b>Export</b> saves whatever scenario is on screen as CSV + JSON.</li>
       <li><b>Stats</b> (top bar) opens whole-route statistics for the scenario on screen: capacity along the route, a heat map per link, link by link figures, why links drop, the data sources and how accurate the model is. The map pauses while it is open.</li>
+      <li><b>Live trains</b> (the train icon on the left) lists the trains running on this line now, from ${isGB(meta) ? 'Realtime Trains' : meta.route.country === 'US' ? 'Amtraker' : 'a live feed where the country has one'}, with the connection the model predicts where each one is. Pick one to follow it: the simulation moves to it and keeps up.</li>
       <li><b>Confidence</b>: switch the colouring to Confidence to see how much of the route rests on measured, predicted or synthetic inputs.</li>
       <li><b>Keys</b>: <kbd>Space</kbd> play / pause · <kbd>←</kbd> <kbd>→</kbd> ±1 min (<kbd>Shift</kbd> ±10 min) · <kbd>[</kbd> <kbd>]</kbd> playback rate · <kbd>Home</kbd> <kbd>End</kbd> start / end · <kbd>I</kbd> inspector · <kbd>S</kbd> inspect the sample at the train · <kbd>C</kbd> camera view · <kbd>?</kbd> this help · <kbd>Esc</kbd> close. Drag the map to take the camera.</li>
     </ul>

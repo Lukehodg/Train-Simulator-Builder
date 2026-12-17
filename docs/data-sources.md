@@ -269,3 +269,7 @@ OpenCellID (CC BY-SA 4.0 — ShareAlike applies to redistributed derivatives), C
 Tiles (attribution); for Germany, the Bundesnetzagentur's Mobilfunk-Monitoring, BKG VG250 and DLM250 (dl-de/by-2-0),
 DELFI's timetable via gtfs.de (CC BY 4.0), and for trains abroad OVapi (CC0), opentransportdata.swiss (its terms) and
 SNCF Voyageurs (ODbL). All are recorded in `data/raw/<route>/*/provenance.json` and surfaced in the app.
+
+Live trains on the map (the viewer, not the pipeline) come from Amtraker (unofficial, from Amtrak, VIA Rail and
+Brightline data; no key) and Realtime Trains (from Network Rail data; its API terms, token kept on the server). The
+panel names its source under the list.
