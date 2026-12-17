@@ -8,7 +8,7 @@
     "build": "tsc --noEmit && tsc --noEmit -p ../worker && vite build",
     "preview": "vite preview",
     "test:browser": "playwright test",
-    "test:inputs": "node --test tests/train-validation.test.mjs tests/live-feed.test.mjs",
+    "test:inputs": "node --test tests/train-validation.test.mjs tests/live-feed.test.mjs tests/field.test.mjs",
     "test:parity": "node tests/route-parity.mjs"
   },
   "dependencies": {

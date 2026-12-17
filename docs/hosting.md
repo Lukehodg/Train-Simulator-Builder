@@ -109,6 +109,14 @@ service once a minute (`/api/live?country=GB&service=…`, Realtime Trains' `/gb
 stops feeds its "next 20 minutes" forecast and its next stops. It sits behind the same Access rule as the site. Locally,
 `npm run dev` answers `/api/live` too; set `RTT_TOKEN` in your shell for GB trains.
 
+## Field tests from a phone
+
+`/field.html` measures the connection on a train from a phone (docs/validation.md, "Field tests from a phone"). Its two
+files, `field/blob.bin` (16 MB, made at build time) and `field/ping.txt`, are plain static files, so tests cost the
+Worker nothing; Cloudflare serves them from its nearest location. They sit behind the same Access rule: if a phone's
+sign-in runs out mid-run, the page says so and records those tests as no result, not as outages. The packaged zip
+(`tcs package`) leaves the 16 MB file out.
+
 ## Running it from then on
 
 - It rebuilds and republishes automatically on the 17th of each month, just after the Ofcom call quota resets. To

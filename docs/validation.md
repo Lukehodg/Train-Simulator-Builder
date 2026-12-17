@@ -83,6 +83,47 @@ A test log for Frankfurt–Köln was made from the model with three known faults
 
 `tests/test_train.py` runs the same check on the offline route.
 
+### Field tests from a phone (`field.html`)
+
+The hosted site has a page for measuring on a real train with nothing but a phone: open `/field.html` (or the link at
+the foot of the viewer's Live trains panel), say what is being measured, and press Start. Every 15, 30 or 60 seconds it:
+
+- times the round trip to the site (the median of three small requests),
+- downloads part of a 16 MB file from the site, for at most 6 seconds or the chosen cap (2, 8 or 16 MB), whichever
+  comes first, and takes the speed over the time spent reading, so a link that stalls part-way counts as slow,
+- notes the phone's position, its accuracy and the train's speed.
+
+A test that gets nothing back is an outage (0 Mbps, as `tcs train` reads anything under 0.5). One that reaches the
+site but gets something other than the file (signed out of Cloudflare Access, the file missing) has no speed at all and
+is not counted. Runs are kept in the phone's browser until deleted, and each exports, or shares from a phone, as
+`field-test-<date>-<network>-<device>.csv`:
+
+```
+timestamp,latitude,longitude,gps_accuracy_m,gps_age_s,speed_kmh,network,measured_with,download_mbps,latency_ms,test_bytes,test_seconds,connection_type,error,service
+```
+
+`tcs train` reads it with no `--columns` file: the time, position, network (spelt as the networks files spell it) and
+download speed are what it uses. A browser can't see signal strength or the radio, so these files train the
+throughput stage only (each network's capacity and the throughput curve), not the signal offset. That stage needs 60
+tests on built routes to fit, plus some held back to test (about an hour of tests at one every 30 seconds), and 20 of a
+network's own before its capacity moves. Pass the device the file names:
+
+```
+tcs train field-test-2026-12-17-1405-EE-handset.csv --device handset     # a phone on its own SIM, inside the carriage
+tcs train field-test-2026-12-17-1405-EE-rooftop.csv --device rooftop     # a test router on one network, roof antenna
+```
+
+A run on the train's Wi-Fi (`...-train-wifi-train-wifi.csv`, network "Train Wi-Fi") measures what one passenger gets
+from the whole onboard system, not one network, so `tcs train` leaves those rows out; they are for checking the
+passenger Wi-Fi estimate. Many trains limit Wi-Fi data per passenger, so the page suggests 2 MB a test there.
+
+What the page can't do: run with the screen locked or the page in the background (phones pause it; it asks for the
+screen to stay on where the browser allows, and says how long it missed), or tell which network a phone is on (the
+person picks it; on Android it warns when the phone is on Wi-Fi while measuring mobile data, and the other way round).
+The raw files stay out of the repository, as for every other measurement set: only what `tcs train` fits is kept.
+`tests/test_field_csv.py` reads a file in this layout through the same reader, and `web/tests/field.spec.ts` runs the
+page on an emulated phone.
+
 ## National calibration (`tcs calibrate-national`)
 
 ```

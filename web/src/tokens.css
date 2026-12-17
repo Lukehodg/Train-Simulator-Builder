@@ -1,0 +1,71 @@
+/* Design tokens and bundled fonts, shared by the viewer (styles.css) and the field-test page (field/field.css). */
+/* Bundled fonts (OFL 1.1, see assets/fonts/README.md): no network needed, so the offline zip renders as designed. */
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 500; font-display: swap; src: url("./assets/fonts/barlow-condensed-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: swap; src: url("./assets/fonts/barlow-condensed-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 400; font-display: swap; src: url("./assets/fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 500; font-display: swap; src: url("./assets/fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Sans"; font-style: normal; font-weight: 600; font-display: swap; src: url("./assets/fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 400; font-display: swap; src: url("./assets/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-style: normal; font-weight: 500; font-display: swap; src: url("./assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2"); }
+
+:root {
+  /* ---- neutrals (light) */
+  --bg: #e8ecf0; --surface: #ffffff; --surface-2: #f4f6f8; --surface-3: #e9eef2; --surface-4: #dde3e9;
+  --line: #dde3e9; --line-strong: #c3ccd5;
+  --ink: #0e1318; --muted: #4d5965; --faint: #5d6975;
+  /* ---- accent: interactive state, focus, the "now" cursor */
+  --accent: #00707c; --accent-ink: #ffffff; --accent-soft: #e2f3f4; --accent-line: #9fd3d7;
+  --danger: #c42b2b; --danger-soft: #fbe9e9;
+  /* ---- data: service class (strong · usable · poor · outage · unknown) — all-pairs CVD ΔE 9.4, normal ΔE 17.8 */
+  --c-strong: #518e5b; --c-usable: #7c4b02; --c-poor: #e44919; --c-outage: #960157; --c-unknown: #8b95a0;
+  /* ---- data: mobile networks (towers and serving lines on the map, swatches in the links panel) — all-pairs CVD ΔE 8.3 */
+  --net-ee: #11917a; --net-o2: #1f6fd1; --net-three: #a23aa8; --net-vodafone: #e25822;
+  --net-telekom: #c4177c;   /* German set (Telekom · O2 · Vodafone) all-pairs CVD-checked with those two */
+  --net-att: #0a7fc2; --net-verizon: #d8361c; --net-tmobile: #bc1a8f;   /* US set: all-pairs CVD ΔE 8.8, normal ΔE 17.8 */
+  /* ---- data: capacity heat map, one-hue sequential ramp (0 → 200+ Mbps), light → dark */
+  --seq-1: #cce3fd; --seq-2: #9dc8f7; --seq-3: #6aabf1; --seq-4: #338ced; --seq-5: #2370cd; --seq-6: #1757ac; --seq-7: #0e3d7e;
+  /* ---- data: confidence, one-hue ordinal ramp (low → high), light end ≥ 2:1 on surface */
+  --conf-1: #86b6ef; --conf-2: #5598e7; --conf-3: #2a78d6; --conf-4: #1c5cab; --conf-5: #104281;
+  /* ---- elevation: hairlines carry structure; shadow only for things that float */
+  --shadow-1: 0 1px 0 rgba(14, 19, 24, .04);
+  --shadow-2: 0 1px 2px rgba(14, 19, 24, .08), 0 10px 28px rgba(14, 19, 24, .14);
+  --scrim: rgba(8, 12, 16, .42);
+  --hud-bg: rgba(255, 255, 255, .92);
+
+  /* ---- type: condensed caps for labels, Plex Sans for UI + live figures (tabular), Plex Mono for data columns */
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  --t-micro: 11px; --t-sm: 12px; --t-body: 13px; --t-md: 14px; --t-h3: 16px; --t-h2: 20px; --t-num: 20px; --t-hero: 32px;
+  --tracking-label: .12em;
+  /* ---- space (4-pt grid) + shape (tight radii read as machined, not soft) */
+  --s0: 2px; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s7: 32px;
+  --r-xs: 2px; --r-sm: 4px; --r-md: 6px; --r-pill: 999px;
+  --r-ctl: var(--r-sm); --r-card: var(--r-md);
+  --dur: 120ms;
+  /* ---- layout */
+  --bar-h: 44px; --icons-w: 44px; --panel-w: 232px; --inspector-w: 300px; --dock-h: clamp(184px, 22vh, 216px);
+  /* aliases kept for code that reads tokens at runtime (charts, deck.gl layers) */
+  --text: var(--ink); --border: var(--line); --shadow: var(--shadow-2);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #07090b; --surface: #0f1215; --surface-2: #151a1f; --surface-3: #1c2228; --surface-4: #252c33;
+  --line: #20262d; --line-strong: #2f3841;
+  --ink: #e8edf2; --muted: #a3aeba; --faint: #7f8b97;
+  --accent: #3fd0d4; --accent-ink: #041416; --accent-soft: #0f2a2c; --accent-line: #1f6d70;
+  --danger: #ff6b6b; --danger-soft: #2a1416;
+  /* all-pairs CVD ΔE 9.8, normal ΔE 19.0, every step ≥ 3:1 on the panel surface */
+  --c-strong: #6ea268; --c-usable: #f6be82; --c-poor: #fc6518; --c-outage: #924c69; --c-unknown: #6b7682;
+  --net-ee: #1f9d7f; --net-o2: #3b82e6; --net-three: #b44fb9; --net-vodafone: #e5622f;   /* all-pairs CVD ΔE 8.4 */
+  --net-telekom: #e0479a;
+  --net-att: #3a98e0; --net-verizon: #f2583a; --net-tmobile: #dd4aa8;   /* all-pairs CVD ΔE 9.9, normal ΔE 16.4 */
+  --seq-1: #0e3d7e; --seq-2: #1757ac; --seq-3: #2370cd; --seq-4: #338ced; --seq-5: #6aabf1; --seq-6: #9dc8f7; --seq-7: #cce3fd;   /* dark: high capacity is the bright end */
+  --conf-1: #184f95; --conf-2: #2a78d6; --conf-3: #5598e7; --conf-4: #86b6ef; --conf-5: #b7d3f6;
+  --shadow-1: 0 1px 0 rgba(0, 0, 0, .3);
+  --shadow-2: 0 0 0 1px rgba(255, 255, 255, .03), 0 12px 32px rgba(0, 0, 0, .6);
+  --scrim: rgba(0, 0, 0, .6);
+  --hud-bg: rgba(15, 18, 21, .9);
+  color-scheme: dark;
+}
+

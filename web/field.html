@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1215">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Field test">
+  <title>Field test · Train Link Simulator</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232457d6'/%3E%3Cpath d='M9 8h14v12H9z M11 20l-2 4 M21 20l2 4' stroke='%23fff' stroke-width='2.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body class="field">
+<header class="fbar">
+  <a class="fbrand" href="./" title="Back to the map">
+    <span class="brand-mark" aria-hidden="true"></span>
+    <span>Train Link <span class="fbrand-2">Simulator</span></span>
+  </a>
+  <span class="fbar-title">Field test</span>
+  <button class="fbar-btn" id="btnTheme" type="button" aria-label="Switch between light and dark" title="Light or dark">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" class="fill"/></svg>
+  </button>
+</header>
+
+<main class="fwrap">
+  <section class="fcard fnow" aria-labelledby="nowState">
+    <div class="fnow-top">
+      <span class="fdot" id="nowDot" aria-hidden="true"></span>
+      <span class="fstate" id="nowState">Ready</span>
+      <span class="fnext" id="nowNext"></span>
+    </div>
+    <p class="fbig" aria-live="polite" aria-atomic="true"><b id="nowMbps">—</b><span class="unit">Mbps</span><span class="fband" id="nowBand"></span></p>
+    <dl class="ffacts">
+      <div><dt>Latency</dt><dd id="nowMs">—</dd></div>
+      <div><dt>Position</dt><dd id="nowGps">—</dd></div>
+      <div><dt>Speed</dt><dd id="nowKmh">—</dd></div>
+      <div><dt>Measuring</dt><dd id="nowWhat">—</dd></div>
+    </dl>
+    <p class="fwarn" id="warn" role="status" hidden></p>
+    <p class="fhint" id="nowHint">Pick what you're measuring below, then press Start. Each test downloads part of a file from this site and notes where you are.</p>
+  </section>
+
+  <section class="fcard" id="recentCard" aria-labelledby="recentH" hidden>
+    <div class="fcard-h"><h2 id="recentH">This run</h2><span class="fcard-aside" id="recentAside"></span></div>
+    <div class="fbars" id="bars" role="img" aria-label="No tests yet"></div>
+    <div class="fbars-axis"><span id="barsFrom"></span><span id="barsTo">now</span></div>
+    <ul class="flegend" aria-label="Colour key">
+      <li><i class="b-good"></i>Good 10+ Mbps</li><li><i class="b-usable"></i>Usable 3–10</li><li><i class="b-poor"></i>Poor under 3</li><li><i class="b-none"></i>No data</li>
+    </ul>
+    <dl class="ftotals">
+      <div><dt>Tests</dt><dd id="totTests">0</dd></div>
+      <div><dt>Median</dt><dd id="totMedian">—</dd></div>
+      <div><dt>No data</dt><dd id="totOut">—</dd></div>
+      <div><dt>Distance</dt><dd id="totKm">—</dd></div>
+      <div><dt>Data used</dt><dd id="totMb">—</dd></div>
+    </dl>
+  </section>
+
+  <details class="fcard fsetup" id="setup" open>
+    <summary><span class="fcard-h"><h2>Set-up</h2><span class="fcard-aside" id="setupLine"></span></span></summary>
+    <fieldset class="ffield" id="setupFields">
+      <legend class="sr">Set-up</legend>
+      <div class="frow">
+        <span class="flabel" id="countryL">Country</span>
+        <div class="fseg" id="country" role="radiogroup" aria-labelledby="countryL"></div>
+      </div>
+      <div class="frow">
+        <span class="flabel" id="modeL">What are you measuring?</span>
+        <div class="fmodes" id="mode" role="radiogroup" aria-labelledby="modeL"></div>
+      </div>
+      <div class="frow" id="networkRow">
+        <span class="flabel" id="networkL">Network</span>
+        <div class="fseg" id="network" role="radiogroup" aria-labelledby="networkL"></div>
+      </div>
+      <label class="frow">
+        <span class="flabel">Train or coach <span class="fopt">(optional)</span></span>
+        <input class="finput" id="service" type="text" maxlength="60" autocomplete="off" placeholder="e.g. 1A23, coach C">
+      </label>
+      <div class="frow">
+        <span class="flabel" id="everyL">Test every</span>
+        <div class="fseg" id="every" role="radiogroup" aria-labelledby="everyL"></div>
+      </div>
+      <div class="frow">
+        <span class="flabel" id="capL">Data per test, at most</span>
+        <div class="fseg" id="cap" role="radiogroup" aria-labelledby="capL"></div>
+        <p class="fnote" id="capNote"></p>
+      </div>
+    </fieldset>
+  </details>
+
+  <section class="fcard" aria-labelledby="runsH">
+    <div class="fcard-h"><h2 id="runsH">Saved runs</h2><span class="fcard-aside">on this phone only</span></div>
+    <ul class="fruns" id="runs"></ul>
+    <p class="fempty" id="runsEmpty">None yet. Runs are kept on this phone until you delete them. Export one to send it on.</p>
+  </section>
+
+  <details class="fcard fhow">
+    <summary><span class="fcard-h"><h2>Getting good readings</h2></span></summary>
+    <ul>
+      <li><b>Your phone's network:</b> turn Wi-Fi off, so the tests go over mobile data. Pick the network on your SIM.</li>
+      <li><b>Train Wi-Fi:</b> sign in to the Wi-Fi first. Many trains limit data per passenger, so choose 2 MB a test.</li>
+      <li><b>Keep this page open</b> with the screen on. Phones pause pages in the background or when the screen locks, and the run stops measuring until you come back.</li>
+      <li><b>Allow location</b> when asked: a test without a position can't be placed on the line.</li>
+      <li>A window seat in the middle of a coach gives the steadiest readings.</li>
+      <li>To calibrate the simulator, export the run and send the file to whoever runs it. They train on it with <code>tcs train &lt;file&gt; --device handset</code> (or <code>rooftop</code> for a test router). Train Wi-Fi runs check the passenger Wi-Fi estimate rather than a network.</li>
+    </ul>
+  </details>
+</main>
+
+<div class="factions">
+  <button class="fgo" id="btnGo" type="button">Start</button>
+  <button class="fsec" id="btnNow" type="button" hidden>Test now</button>
+</div>
+<script type="module" src="./src/field/main.ts"></script>
+</body>
+</html>
