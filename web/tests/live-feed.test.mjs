@@ -92,6 +92,23 @@ test('a refresh token is swapped for an access token once', async () => {
   assert.equal(f.calls.filter(c => c.url.endsWith('/api/get_access_token')).length, 1)
 })
 
+test('an access token that stops working early is swapped for a new one', async () => {
+  // as Realtime Trains answers: the refresh token is refused on a board ("Invalid or expired token") and swapped at
+  // /api/get_access_token for { token, entitlements, validUntil }; here the first access token dies after one board
+  let issued = 0, live = ''
+  const f = fakeFetch((u, init) => {
+    if (u.pathname === '/api/get_access_token') { live = `access-${++issued}`; return json({ token: live, entitlements: [], validUntil: '2026-12-17T14:20:00+00:00' }) }
+    if (init.headers.authorization !== `Bearer ${live}`) return json({ error: 'Invalid or expired token' }, 401)
+    const body = json({ services: boards[u.searchParams.get('code')] ?? [] })
+    if (issued === 1) live = 'revoked'
+    return body
+  })
+  const { feed: out } = await liveFeed(gb, { RTT_TOKEN: 'refresh-2' }, f, NOW)
+  assert.equal(out.status, 'ok')
+  assert.equal(out.trains.length, 2)
+  assert.equal(issued, 2)
+})
+
 test('a refused token, a rate limit and a limited time window', async () => {
   let out = (await liveFeed(gb, { RTT_TOKEN: 'bad' }, fakeFetch(u => json({}, u.pathname === '/api/get_access_token' ? 401 : 403)), NOW)).feed
   assert.equal(out.status, 'no_key'); assert.match(out.message, /refused/)
