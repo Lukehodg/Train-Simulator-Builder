@@ -21,7 +21,7 @@ jobs:
     steps:
       - name: Restore the newest saved downloads and Ofcom answers
         id: raw
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/raw
           key: raw-keep-warm            # never saved: the restore-keys prefix finds the newest publish's copy

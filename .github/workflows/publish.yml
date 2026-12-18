@@ -178,7 +178,7 @@ jobs:
           cache-dependency-path: pyproject.toml
       - run: pip install -e .
       - name: Restore the files from the last run
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/raw/shared/opencellid_bulk
           key: ocid-${{ github.run_id }}-${{ github.run_attempt }}
@@ -194,7 +194,7 @@ jobs:
           done
       - name: Hand them to the route jobs
         id: keep
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: data/raw/shared/opencellid_bulk
           key: ocid-${{ github.run_id }}-${{ github.run_attempt }}
@@ -217,7 +217,7 @@ jobs:
       - name: Restore the France coverage grid
         id: arcep_cache
         if: steps.arcep.outputs.edition != ''
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/raw/shared/arcep
           key: arcep-fr-${{ steps.arcep.outputs.edition }}
@@ -230,7 +230,7 @@ jobs:
           python -m tcs.sources.arcep_coverage build data/raw/shared/arcep
       - name: Hand the grid to the route jobs
         if: steps.arcep_build.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: data/raw/shared/arcep
           key: arcep-fr-${{ steps.arcep.outputs.edition }}
@@ -270,13 +270,13 @@ jobs:
       # Read-only: forty-odd jobs saving their downloads would push the shared cache (and its Ofcom answers) out of
       # GitHub's 10 GB cache limit.
       - name: Restore downloads from recent runs
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/raw
           key: raw-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: raw-
       - name: Restore the OpenCellID files the cells job brought up to date
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/raw/shared/opencellid_bulk
           key: ocid-${{ github.run_id }}-${{ github.run_attempt }}
@@ -284,7 +284,7 @@ jobs:
             ocid-${{ github.run_id }}-
             ocid-
       - name: Restore the France coverage grid (German routes that run on into France)
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/raw/shared/arcep
           key: arcep-fr-${{ github.run_id }}
@@ -387,7 +387,7 @@ jobs:
       # Restore and save are separate steps so a failed run (e.g. the quota ran out part-way) still keeps what it
       # fetched; the all-in-one cache action only saves after a successful job.
       - name: Restore downloads and Ofcom answers from recent runs
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: data/raw
           key: raw-${{ github.run_id }}-${{ github.run_attempt }}
@@ -407,7 +407,7 @@ jobs:
       - name: Keep this run's downloads and Ofcom answers, even if the rebuild failed
         id: keep
         if: always() && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: data/raw
           key: raw-${{ github.run_id }}-${{ github.run_attempt }}
