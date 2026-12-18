@@ -8,6 +8,9 @@ pytest.importorskip("pdfplumber")
 import matplotlib  # noqa: E402
 
 matplotlib.use("Agg")
+matplotlib.rcdefaults()                                      # matplotlib's own defaults, not the machine's
+                                                             # matplotlibrc: a different default font moves
+                                                             # the tick labels the charts are read by
 matplotlib.rcParams["pdf.fonttype"] = 42                     # real text in the PDF, as in the vendor's reports
 matplotlib.rcParams["path.simplify"] = False                 # every point drawn, as in the vendor's reports
 import matplotlib.pyplot as plt  # noqa: E402

@@ -268,7 +268,7 @@ jobs:
       # tests sent from phones (train-field.yml). One artifact per route, as each is rebuilt on its own schedule.
       - name: Keep the route's model data for training on field tests
         if: github.ref == 'refs/heads/main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: route-data-${{ matrix.route }}
           path: data/interim/${{ matrix.route }}/
@@ -280,7 +280,7 @@ jobs:
           if ! tcs report-all --only "${{ matrix.route }}"; then
             echo "::warning::The evidence packs for ${{ matrix.route }} failed to build; it is published without a Report download."
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: us-bundle-${{ matrix.route }}
           path: web/public/data/${{ matrix.route }}/
@@ -392,7 +392,7 @@ jobs:
       # days, so the weekly training on field tests (train-field.yml) always finds the last monthly publish's.
       - name: Keep each route's model data for calibration and validation
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: route-data
           path: |
@@ -411,7 +411,7 @@ jobs:
           fi
 
       - name: Hand the GB routes to the publish job
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: gb-bundles
           path: |
@@ -459,13 +459,13 @@ jobs:
 
       - name: Collect the GB routes
         if: needs.plan.outputs.gb != ''
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: gb-bundles
           path: web/public/data/
       - name: Collect the US and German routes built alongside
         if: needs.plan.outputs.us != '[]'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: us-bundle-*
           path: web/public/data/
@@ -545,7 +545,7 @@ jobs:
       # A selected-routes run stops here: its bundles go to an artifact instead of the site (see the header).
       - name: Hand over the rebuilt routes instead of publishing
         if: env.ROUTES != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: route-bundles
           path: |
