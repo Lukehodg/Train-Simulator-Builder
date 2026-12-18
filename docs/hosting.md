@@ -119,7 +119,7 @@ Worker nothing; Cloudflare serves them from its nearest location. They sit behin
 sign-in runs out mid-run, the page says so and records those tests as no result, not as outages. The packaged zip
 (`tcs package`) leaves the 16 MB file out.
 
-The Worker answers three more routes for it (`web/src/field/server.ts`):
+The Worker answers four more routes for it (`web/src/field/server.ts`):
 
 - `GET /api/field/info`: which network the request came through (the AS number and name Cloudflare sees; never the
   address), so the page can say "Connected through EE" and flag tests that went through another network or the
@@ -129,6 +129,11 @@ The Worker answers three more routes for it (`web/src/field/server.ts`):
   publish workflow makes it and binds it (`tcs/field_store.py`) when the API token has **Workers KV Storage → Edit**
   (step 1); without that it warns, publishes without it, and the page says sending isn't set up. The free plan's
   KV allowance (1 GB, 1,000 writes a day) is far more than runs need: one write a run or log.
+- `GET /api/field/points?country=GB`: the tests sent for one country, back to the viewer, as compact rows (time,
+  position to 5 decimals, position accuracy, network, what measured, Mbps, latency, the route the phone named) for the
+  Statistics view's Field tests section and the map's Field tests layer (`web/src/field/points.ts`). It reads the
+  newest 400 runs (one KV read each; the free plan allows 100,000 a day) and leaves out the AS number, the phone's
+  note and the run's id. Without the store it answers 503 and the section says field tests aren't set up.
 
 **Training on what is sent** (`.github/workflows/train-field.yml`, Mondays 04:41 UTC, or by hand from the Actions
 tab): collects everything in the store, leaves out tests that can't train the model (no position or a rough one,

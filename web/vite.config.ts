@@ -4,7 +4,7 @@ import { defineConfig, type Connect, type Plugin } from 'vite'
 import { liveFeed } from './src/live/server'
 import { BLOB_PATH, PING_PATH, testBlob } from './src/field/measure'
 import { lineFromMeta, linesPath, type FieldLine } from './src/field/lines'
-import { info, saveFile, saveRun } from './src/field/server'
+import { info, points, saveFile, saveRun } from './src/field/server'
 
 // /api/live in `npm run dev` and `npm run preview`: the same handler the site's Worker runs (worker/index.ts). A
 // Realtime Trains token for GB is read from the RTT_TOKEN environment variable, never from the page.
@@ -87,6 +87,7 @@ const fieldApi = (): Plugin => {
     if (url.pathname === '/info') return done(info(undefined, false))
     if (url.pathname === '/runs' && req.method === 'POST') return void saveRun('', undefined).then(done)
     if (url.pathname === '/files' && req.method === 'POST') return void saveFile({}, async () => new ArrayBuffer(0), undefined).then(done)
+    if (url.pathname === '/points') return void points(url.searchParams.get('country'), undefined).then(done)
     done({ status: 404, body: { error: 'not found' } })
   }
   return {

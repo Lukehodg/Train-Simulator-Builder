@@ -13,7 +13,9 @@ const moduleUrl = (file, deps = {}) => {
 const measureUrl = moduleUrl('field/measure.ts')
 const ispUrl = moduleUrl('field/isp.ts')
 const isp = await import(ispUrl)
-const server = await import(moduleUrl('field/server.ts', { './isp': ispUrl, './measure': measureUrl }))
+const pointsUrl = moduleUrl('field/points.ts', { './measure': measureUrl })
+const points = await import(pointsUrl)
+const server = await import(moduleUrl('field/server.ts', { './isp': ispUrl, './measure': measureUrl, './points': pointsUrl }))
 const measure = await import(measureUrl)
 const lines = await import(moduleUrl('field/lines.ts'))
 const feedUrl = moduleUrl('live/feed.ts')
@@ -55,7 +57,20 @@ test('only the network, never the address, goes back to the page', () => {
 })
 
 // ---- the store ---------------------------------------------------------------------------------------------------
-const fakeStore = () => { const kept = new Map(); return { kept, put: async (key, value, opts) => { kept.set(key, { value, metadata: opts?.metadata }) } } }
+const fakeStore = () => {
+  const kept = new Map()
+  return {
+    kept,
+    put: async (key, value, opts) => { kept.set(key, { value, metadata: opts?.metadata }) },
+    get: async key => kept.get(key)?.value ?? null,
+    // pages of `limit` keys, in key order, as Workers KV lists them
+    list: async ({ prefix, cursor, limit = 1000 }) => {
+      const names = [...kept.keys()].filter(k => k.startsWith(prefix)).sort(), from = cursor ? Number(cursor) : 0
+      const keys = names.slice(from, from + limit).map(name => ({ name }))
+      return from + limit < names.length ? { keys, list_complete: false, cursor: String(from + limit) } : { keys, list_complete: true }
+    },
+  }
+}
 const run = {
   id: 'a1b2c3d4-0000-4000-8000-000000000001', started: '2026-12-17T14:05:09.000Z', country: 'GB', mode: 'phone', network: 'EE',
   every: 30, capMb: 8, service: 'coach C', train: { route: 'tpe_man_ncl', headcode: '1P23', service: 'gb-nr:P1:2026-12-17', extra: 'x' },
@@ -113,6 +128,54 @@ test('an Android app log is kept as it came, if it is a CSV of a sensible size',
   // a multi-byte character cut by the 4 KB sample doesn't make a good file look broken
   const long = new TextEncoder().encode('zeit,breite,länge,netz\n' + 'ä,'.repeat(3000) + '\n')
   assert.equal(server.looksLikeText(long), true)
+})
+
+// ---- read back for the viewer -------------------------------------------------------------------------------------
+test('the CSV reader matches what toCsv writes, quotes and line breaks included', () => {
+  assert.deepEqual(points.WRITTEN_COLS, measure.CSV_HEADER.split(','))
+  assert.deepEqual(points.parseCsv('a,"b,c","say ""hi""\nthere"\r\n1,,3'), [['a', 'b,c', 'say "hi"\nthere'], ['1', '', '3']])
+  assert.deepEqual(points.parseCsv('x,y\n'), [['x', 'y']])
+})
+
+test("a run's tests come back as compact rows: positioned tests only, no AS number, note or run id", () => {
+  const csv = measure.toCsv({ ...run, service: 'coach "C", seat 12' })
+  const rows = points.pointsFromCsv(csv, 7)
+  assert.equal(rows.length, 1)                                       // the second test has no position
+  assert.deepEqual(rows[0], ['2026-12-17T14:05:10.000Z', 53.79, -1.54, 8, 1, 'EE', 'handset', 23.4, 41, 'tpe_man_ncl', 7])
+  assert.deepEqual(points.asPoint(rows[0]), { t: '2026-12-17T14:05:10.000Z', lat: 53.79, lon: -1.54, acc: 8, age: 1, net: 'EE', dev: 'handset', mbps: 23.4, ms: 41, route: 'tpe_man_ncl', run: 7 })
+  assert.equal(points.POINT_COLS.length, rows[0].length)
+  assert.doesNotMatch(JSON.stringify(rows), /12576|EE Limited|coach|a1b2c3d4/)
+  assert.deepEqual(points.pointsFromCsv('not,a,run\n1,2,3\n', 0), [])
+  assert.deepEqual(points.pointsFromCsv(`${measure.CSV_HEADER}\nyesterday,53.8,-1.5,,,,EE,handset,3,,0,0,,,,,,,,\n2026-12-17T14:00:00Z,95,-1.5,,,,EE,handset,3,,0,0,,,,,,,,\n`, 0), [])
+})
+
+test('the viewer reads the newest runs of one country, page by page, and is told when there were more', async () => {
+  const store = fakeStore()
+  const day = d => `2026-12-${String(d).padStart(2, '0')}`
+  for (let d = 1; d <= 5; d++) await server.saveRun(JSON.stringify({ run: { ...run, id: `a1b2c3d4-0000-4000-8000-00000000000${d}`, started: `${day(d)}T14:05:09.000Z`, rows: [{ ...run.rows[0], t: `${day(d)}T14:05:10.000Z` }] } }), store, Date.parse(`${day(d)}T16:00:00Z`))
+  await server.saveRun(JSON.stringify({ run: { ...run, country: 'DE', network: 'Telekom' } }), store)
+  const pages = []
+  const counting = { ...store, list: async o => { pages.push(o.cursor ?? null); return store.list({ ...o, limit: 2 }) } }
+  const got = await points.listPoints('GB', counting)
+  assert.equal(pages.length, 3)                                      // 5 keys, 2 a page
+  assert.equal(got.runs, 5)
+  assert.deepEqual(got.rows.map(r => r[0].slice(0, 10)), [1, 2, 3, 4, 5].map(day))   // oldest first, every network's
+  assert.equal(got.more, false)
+  const de = await server.points('DE', store)
+  assert.deepEqual([de.status, de.body.runs, de.body.rows[0][5], de.body.cols], [200, 1, 'Telekom', [...points.POINT_COLS]])
+  assert.equal((await server.points('FR', store)).status, 400)
+  assert.equal((await server.points(null, store)).status, 400)
+  assert.equal((await server.points('GB', undefined)).status, 503)  // no store bound: not set up
+  assert.equal((await server.points('GB', { put: store.put })).status, 503)
+})
+
+test('a country with more runs than one answer reads says so, keeping the newest', async () => {
+  const keys = Array.from({ length: points.MAX_RUNS + 3 }, (_, k) => `runs/GB/2026-${String(1 + Math.floor(k / 28)).padStart(2, '0')}-${String(1 + (k % 28)).padStart(2, '0')}/r${k}.csv`)
+  const reads = []
+  const store = { list: async () => ({ keys: keys.map(name => ({ name })), list_complete: true }), get: async k => { reads.push(k); return null } }
+  const got = await points.listPoints('GB', store)
+  assert.deepEqual([got.runs, got.more, reads.length], [points.MAX_RUNS, true, points.MAX_RUNS])
+  assert.ok(!reads.includes([...keys].sort()[0]) && reads.includes([...keys].sort().at(-1)))
 })
 
 // ---- lines -------------------------------------------------------------------------------------------------------

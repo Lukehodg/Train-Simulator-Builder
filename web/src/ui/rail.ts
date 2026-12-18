@@ -82,7 +82,7 @@ export function initRail(store: Store, onLink?: (id: string, on: boolean) => voi
   // ---- layers ---------------------------------------------------------------------------------
   const layerIds: Record<string, keyof typeof s.layers> = {
     ly_cells: 'cells', ly_sky: 'sky', ly_stations: 'stations', ly_terrain: 'terrain',
-    ly_labels: 'labels', ly_buildings: 'buildings', ly_trees: 'trees', ly_track: 'track',
+    ly_labels: 'labels', ly_buildings: 'buildings', ly_trees: 'trees', ly_track: 'track', ly_field: 'field',
   }
   for (const [id, key] of Object.entries(layerIds)) {
     const el = $(id) as HTMLInputElement

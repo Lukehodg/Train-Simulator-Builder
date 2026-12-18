@@ -11,6 +11,7 @@ import { Store, fmtClock, type State } from './state'
 import { initInspector, showTab } from './ui/inspector'
 import { initLive } from './ui/live'
 import { initRail } from './ui/rail'
+import { initField } from './ui/field-view'
 import { initStats } from './ui/stats'
 import { normaliseRegion, regionOf, rememberRoute, renderRegionSwitch, routeForRegion, routeUrl, type CatalogueRoute } from './ui/region'
 import { initReports } from './ui/reports'
@@ -59,7 +60,7 @@ async function main() {
   const linkVisible: Record<string, boolean> = { wan: true }
   for (const p of meta.providers) linkVisible[p.id] = linkFitted(meta, p)
   const store = new Store({
-    data, sim, scenario, metric: 'quality', linkVisible, layers: { cells: true, sky: true, stations: true, terrain: realTerrain, labels: true, buildings: true, trees: true, track: true },
+    data, sim, scenario, metric: 'quality', linkVisible, layers: { cells: true, sky: true, stations: true, terrain: realTerrain, labels: true, buildings: true, trees: true, track: true, field: false },
     camera: 'chase', t: meta.duration_s * CONFIG.playback.startFraction, playing: !reduced, speed: CONFIG.playback.defaultSpeed, selected: null, hover: null, theme,
   } as State)
 
@@ -263,6 +264,7 @@ async function main() {
   const tooltip = (info: PickingInfo) => {
     const o: any = info.object; if (!o) return null
     if (o.live) { const html = live?.tooltip(info); return html ? { html, style: tipStyle() } : null }
+    if (o.field) { const html = field.tooltip(info); return html ? { html, style: tipStyle() } : null }
     if (o.key && o.provider) {
       const name = meta.providers.find(p => p.id === o.provider)?.name ?? String(o.provider).toUpperCase()
       const serving = data.base[o.provider]?.cell[indexAtTime(data.t, store.state.t)] === o.key
@@ -285,8 +287,12 @@ async function main() {
   initRail(store, setLinkFitted)
   const inspector = initInspector(store)
   const timeline = initTimeline(store, i => seek(data.t[i]))
+  // Field tests sent from phones: the statistics page's section and the map's layer
+  const field = initField(store)
+  ;(window as any).__tls.field = field
   // Map / Statistics: the statistics page covers the map, which stops drawing (and the clock stops) while it is open
   const stats = initStats(store, {
+    field,
     setVehicle: v => { const el = $('vehicle') as HTMLSelectElement; el.value = v; el.dispatchEvent(new Event('change')) },
     setLinkFitted,
     setLinks,
@@ -372,7 +378,7 @@ async function main() {
     const frac = j > i ? Math.max(0, Math.min(1, (st.t - data.t[i]) / (data.t[j] - data.t[i]))) : 0
     const useTerrain = st.layers.terrain && realTerrain
     const zoom = mapCtx.map.getZoom()
-    mapCtx.setLayers([...staticLayers, ...(st.layers.track ? trackLayers(st, i, useTerrain) : []), ...treeLayer(st, mapCtx.map, i, useTerrain, now), ...cellLayers(st, i, useTerrain), ...trainLayers(st, i, frac, useTerrain, zoom), ...live!.layers(useTerrain, zoom)])
+    mapCtx.setLayers([...staticLayers, ...(st.layers.track ? trackLayers(st, i, useTerrain) : []), ...treeLayer(st, mapCtx.map, i, useTerrain, now), ...cellLayers(st, i, useTerrain), ...trainLayers(st, i, frac, useTerrain, zoom), ...field.layers(useTerrain), ...live!.layers(useTerrain, zoom)])
     const lon = data.lon[i] + (data.lon[j] - data.lon[i]) * frac, lat = data.lat[i] + (data.lat[j] - data.lat[i]) * frac
     mapCtx.drive(st.camera, lon, lat, data.bearing[i], dt)
     if (now - uiAt > 100) {

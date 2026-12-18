@@ -2,13 +2,15 @@
  *    GET  /api/field/info   the network the request came through (isp.ts) and whether runs can be sent
  *    POST /api/field/runs   a finished run from field.html, kept as the CSV `tcs train` reads
  *    POST /api/field/files  a log from an Android app (Network Survey, G-NetTrack), kept as it came
+ *    GET  /api/field/points the tests sent from a country, read back for the viewer (points.ts)
  *  Runs and logs go to the Worker's KV namespace (binding FIELD), where the training workflow
  *  (.github/workflows/train-field.yml) collects them. Nothing here keeps the sender's address or sign-in. */
 import { cleanIsp, type Isp } from './isp'
 import { MODES, NETWORKS, NOT_THE_LINK, WIFI_NETWORK, toCsv, type Country, type Fail, type Mode, type Row, type Run, type TrainPick } from './measure'
+import { POINT_COLS, listPoints, type FieldReader } from './points'
 
 /** the part of a Workers KV namespace used here */
-export interface FieldStore {
+export interface FieldStore extends Partial<FieldReader> {
   put(key: string, value: string | ArrayBuffer, opts?: { metadata?: Record<string, unknown> }): Promise<unknown>
 }
 export interface Answer { status: number; body: Record<string, unknown> }
@@ -122,4 +124,12 @@ export async function saveFile(q: { country?: string | null; app?: string | null
     kind: 'file', country, app, device: 'handset', name, bytes: buf.byteLength, sent: new Date(now).toISOString(),
   } })
   return { status: 200, body: { ok: true, bytes: buf.byteLength } }
+}
+
+/** The tests a country's phones have sent, for the viewer (points.ts). */
+export async function points(country: string | null, store: FieldStore | undefined): Promise<Answer> {
+  if (!country || !(country in NETWORKS)) return { status: 400, body: { error: 'Say which country: GB, US or DE.' } }
+  if (!store?.list || !store.get) return { status: 503, body: { error: 'Field tests are not set up on this site yet (docs/hosting.md, "Field tests").' } }
+  const got = await listPoints(country, store as FieldReader)
+  return { status: 200, body: { country, cols: [...POINT_COLS], ...got } }
 }

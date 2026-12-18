@@ -222,6 +222,9 @@ the connection went through. It finds the train from the position and the live t
 the phone, export as a CSV that `tcs train` reads as it is, and can be sent to the site, along with Android app logs
 (Network Survey, G-NetTrack) that carry signal strength. A weekly workflow (`train-field.yml`) trains the model on what
 was sent and opens a pull request with the calibration (`docs/validation.md`, "Field tests from a phone").
+What was sent shows in the viewer: the Statistics view's **Field tests** section sets each network's tests against
+the model for the same antenna and place, and lists the stretches where the model is least sure and has fewest
+tests; the **Field tests** layer draws both on the map.
 
 ## Checks
 

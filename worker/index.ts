@@ -2,11 +2,12 @@
  *  /api/* (wrangler.jsonc: assets.run_worker_first), so the static site costs nothing extra. Routes:
  *    /api/live          the trains running on a route now (web/src/live/server.ts), with any API key held here as a
  *                       Worker secret, never in the page
- *    /api/field/...     the field test's network check and the store runs and Android logs are sent to
- *                       (web/src/field/server.ts; KV binding FIELD, added by the publish workflow when it can make one)
+ *    /api/field/...     the field test's network check, the store runs and Android logs are sent to, and the tests
+ *                       read back for the viewer (web/src/field/server.ts; KV binding FIELD, added by the publish
+ *                       workflow when it can make one)
  *  The whole site, these routes included, sits behind the Cloudflare Access rule. */
 import { liveFeed } from '../web/src/live/server'
-import { MAX_RUN_BYTES, info, saveFile, saveRun, type Answer, type FieldStore } from '../web/src/field/server'
+import { MAX_RUN_BYTES, info, points, saveFile, saveRun, type Answer, type FieldStore } from '../web/src/field/server'
 
 interface Env {
   ASSETS: { fetch(req: Request): Promise<Response> }
@@ -29,6 +30,10 @@ async function field(req: Request, path: string, env: Env): Promise<Response> {
     if (req.method !== 'POST') return notAllowed('POST')
     if (size != null && size > MAX_RUN_BYTES) return json({ status: 413, body: { error: 'That run is too big to send in one go.' } })
     return json(await saveRun(await req.text(), env.FIELD))
+  }
+  if (path === '/api/field/points') {
+    if (req.method !== 'GET') return notAllowed('GET')
+    return json(await points(new URL(req.url).searchParams.get('country'), env.FIELD))
   }
   if (path === '/api/field/files') {
     if (req.method !== 'POST') return notAllowed('POST')
