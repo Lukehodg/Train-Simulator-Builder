@@ -81,5 +81,16 @@ bnetza:
   defaults: {"5G": 0.74, "4G": 0.66, "2G": 0.22, "none": 0.06}
   attribution: "Mobilfunk-Monitoring © Bundesnetzagentur (data as of the end of June 2026)"
 
+# France (sources/arcep_coverage.py): where a route runs on into France, the French networks' own 4G coverage maps
+# (ARCEP, Mon réseau mobile: Orange OF, SFR SFR0, Bouygues Telecom BOUY, Free Mobile FREE, each at three levels) set the
+# band of the roaming estimate there. A German network takes the best level of the French networks it roams on
+# (`partners`; all four unless listed). Bands and defaults are assumptions until field tests in France calibrate them.
+# The grid is made once per ARCEP edition by the publish workflow's cells job (data/raw/shared/arcep).
+arcep:
+  bands: {TBC: [0.60, 0.92], BC: [0.45, 0.82], CL: [0.15, 0.48], none: [0.02, 0.12]}
+  defaults: {TBC: 0.78, BC: 0.64, CL: 0.32, none: 0.06}
+  partners: null                 # e.g. {telekom: [OF, BOUY]}
+  attribution: "Mon réseau mobile © Arcep (Licence Ouverte / Etalab 2.0)"
+
 fitted_masts:
   file: null                     # masts placed from Network Rail's Global View logs: GB only

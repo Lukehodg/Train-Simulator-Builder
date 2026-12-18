@@ -260,6 +260,17 @@ Routes with `country: DE` run on Telekom, Vodafone and O2 (OpenCellID by their G
 - **Germany's outline: BKG VG250** (© BKG (2026), dl-de/by-2-0), `config/countries/DE/boundary.geojson`: samples
   outside it are abroad. There the networks are shown roaming on the local masts (the neighbours' OpenCellID files,
   under `roaming` in `networks.yaml`), confidence 0.30.
+- **France: ARCEP, "Mon réseau mobile"** (Mon réseau mobile © Arcep, Licence Ouverte / Etalab 2.0): the four French
+  networks' theoretical 4G data coverage maps (Orange, SFR, Bouygues Telecom, Free Mobile), by level (très bonne
+  couverture, bonne couverture, couverture limitée), from https://data.arcep.fr/mobile/couvertures_theoriques/. The
+  newest edition with all four maps is rasterised onto one 50 m grid in Lambert-93 (`tcs/sources/arcep_coverage.py`;
+  `data/raw/shared/arcep/fr_4g_<edition>.tif`, four bands, 0 none to 3 very good). Along a route, samples on French
+  coverage (and gaps of up to 15 km between them) are in France; each German network there takes the best level
+  among its French partners (`partners` under `arcep` in `networks.yaml`; all four while no roaming agreements are
+  listed), and the local-mast estimate is kept within that level's band (`bands`), confidence 0.45. The bands are
+  not yet calibrated. ARCEP publishes no 5G coverage maps, so the 5G level is left unknown there. ARCEP also
+  publishes its own drive and rail measurements (`mesures_qualite_arcep`), not used yet: a candidate for checking
+  the French part against measurement.
 - **Tunnels: BKG DLM250** (dl-de/by-2-0) for Frankfurt–Köln's tunnel portals.
 
 ## Licences and attribution
@@ -268,7 +279,7 @@ OSM (ODbL), Copernicus DEM (free, attribution), OS OpenData (OGL), Environment A
 OpenCellID (CC BY-SA 4.0 — ShareAlike applies to redistributed derivatives), CARTO basemaps and AWS Terrain
 Tiles (attribution); for Germany, the Bundesnetzagentur's Mobilfunk-Monitoring, BKG VG250 and DLM250 (dl-de/by-2-0),
 DELFI's timetable via gtfs.de (CC BY 4.0), and for trains abroad OVapi (CC0), opentransportdata.swiss (its terms) and
-SNCF Voyageurs (ODbL). All are recorded in `data/raw/<route>/*/provenance.json` and surfaced in the app.
+SNCF Voyageurs (ODbL), and in France ARCEP's coverage maps (Mon réseau mobile © Arcep, Licence Ouverte / Etalab 2.0). All are recorded in `data/raw/<route>/*/provenance.json` and surfaced in the app.
 
 Live trains on the map (the viewer, not the pipeline) come from Amtraker (unofficial, from Amtrak, VIA Rail and
 Brightline data; no key) and Realtime Trains (from Network Rail data; its API terms, token kept on the server). The

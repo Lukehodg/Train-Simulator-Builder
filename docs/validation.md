@@ -139,6 +139,24 @@ the link, the phone not on Wi-Fi, the connection through the network picked (by 
 tests in the run. A log sent twice counts once. It adopts a change only where `tcs train` finds it predicts
 held-out tests better.
 
+**In the viewer.** What was sent shows on the Statistics view, in its **Field tests** section, for the route open:
+
+- every test within 300 m of the line (plus its position's accuracy, at most 600 m), whichever route the phone named,
+  since shared track has the same coverage. Only tests with a position good enough to train on (the checks above) are
+  compared; the rest are counted and drawn faint. Train Wi-Fi tests are drawn, not compared: the simulated Wi-Fi is
+  not that train's.
+- per network: the tests, the median measured and the median the model predicts for the same network, antenna (phone
+  or roof antenna, as the run says) and place, the typical gap between them, and how often both agree on whether the
+  link is usable (20 Mbps). A phone test downloads a few megabytes at most, so a fast link reads low: the gap means
+  most on slow stretches.
+- a chart along the route: each test as a dot, the model as a line per network.
+- **Where to test next**: per network and per stretch of about a sixtieth of the route, how much a test would help,
+  1 − the model's confidence there, less for each test already sent and nothing from three. The stretches that most
+  want testing are listed with the nearest station, and drawn on the map by the **Field tests** layer with the tests.
+
+Training fits network-wide parameters, so it doesn't change one stretch on its own; the Accuracy section shows what
+a calibration changed overall.
+
 **Signal strength needs an app.** A web page, installed or not, can't read the phone's signal (RSRP), cell, radio
 or Wi-Fi scans: browsers expose none of them. Android apps can, for example Network Survey (open source) or
 G-NetTrack: record the journey in one, export the log as CSV, and send it from the page (or train on it directly

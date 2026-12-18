@@ -32,6 +32,7 @@ LEG_SPREAD = 0.5
 LEG_MAX_OFF_M = 45_000
 LEG_LOOKS = ((LEG_SPREAD, LEG_MAX_OFF_M), (0.8, 60_000))    # a leg still without a path is looked at once more, wider
 LEG_RETRY_MAX = 8
+END_SHARE = 0.5               # the circle round each station of a leg looked at again, as a share of the ellipse's half-width
 # It takes crossovers, spurs and sidings too (not yards), at LOOSE_PENALTY: where two lines are mapped as joined only
 # through a crossover at a junction station, a path through it beats a straight line.
 LOOSE_SKIP = "yard"
@@ -187,7 +188,11 @@ def _leg_shape(a: tuple[float, float], b: tuple[float, float], corridor_m: float
     ellipse = affinity.scale(Point(0, 0).buffer(1.0, quad_segs=16), length / 2, half, origin=(0, 0))
     ellipse = affinity.rotate(ellipse, math.atan2(by - ay, bx - ax), origin=(0, 0), use_radians=True)
     ellipse = affinity.translate(ellipse, (ax + bx) / 2, (ay + by) / 2)
-    return LineString([a, b]).buffer(corridor_m, quad_segs=4).union(ellipse)
+    # The ellipse narrows to a point at each station, but a line can leave a station well off the straight leg before
+    # it turns towards the next one (Chalon-sur-Saône - Besançon TGV leaves north-west, via Rully and Chagny, 12 km off,
+    # for Dijon): a circle round each end, END_SHARE of the ellipse's half-width, takes that in.
+    ends = Point(a).buffer(half * END_SHARE, quad_segs=8).union(Point(b).buffer(half * END_SHARE, quad_segs=8))
+    return LineString([a, b]).buffer(corridor_m, quad_segs=4).union(ellipse).union(ends)
 
 
 def _guide_polys(guide: np.ndarray, proj: Projector, buffer_m: float, chunk_m: float = GUIDE_CHUNK_M) -> list[str]:

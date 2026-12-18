@@ -6,7 +6,7 @@ export interface State {
   scenario: Scenario
   metric: Metric
   linkVisible: Record<string, boolean>   // provider ids + 'wan'
-  layers: { cells: boolean; sky: boolean; stations: boolean; terrain: boolean; labels: boolean; buildings: boolean; trees: boolean; track: boolean }
+  layers: { cells: boolean; sky: boolean; stations: boolean; terrain: boolean; labels: boolean; buildings: boolean; trees: boolean; track: boolean; field: boolean }
   camera: CameraMode
   t: number
   playing: boolean

@@ -21,6 +21,8 @@ export interface StatsHooks {
   /** the scenario in one line, as the app bar's pill states it */
   describe: () => string
   onToggle: (open: boolean) => void
+  /** the field tests sent from phones (field-view.ts): the section's body, and a call when they arrive */
+  field: { section: () => string; onChange: (f: () => void) => void }
 }
 
 const ANTENNAS: [Vehicle, string][] = [['EXTERNAL_ROOFTOP_ANTENNA', 'Rooftop'], ['PASSENGER_HANDSET_INSIDE_CARRIAGE', 'Handset in carriage'], ['EDGE_RAIL_ACTIVE_ANTENNA', 'Active antenna']]
@@ -31,7 +33,7 @@ const HEAT_EDGES = [5, 20, 50, 100, 150, 200]
 const BANDS: [number, number, string][] = [[0, 5, '< 5'], [5, 20, '5–20'], [20, 50, '20–50'], [50, 100, '50–100'], [100, 200, '100–200'], [200, 400, '200–400'], [400, Infinity, '400+']]
 const SOURCE_NAMES: Record<string, string> = {
   ofcom_predicted: 'Ofcom predicted', ofcom_connected_nations: 'Ofcom Connected Nations', no_coverage_record: 'no record', fcc_bdc: 'FCC filings',
-  opencellid_sites: 'OpenCellID site distance', opencellid_sites_roaming: 'roaming estimate', bnetza_mobilfunk: 'Bundesnetzagentur', synthetic: 'synthetic',
+  opencellid_sites: 'OpenCellID site distance', opencellid_sites_roaming: 'roaming estimate', arcep_roaming: 'ARCEP (France, roaming)', bnetza_mobilfunk: 'Bundesnetzagentur', synthetic: 'synthetic',
 }
 const TERRAIN_NAMES: Record<string, string> = { copernicus_glo30: 'Copernicus GLO-30', synthetic_terrain: 'synthetic' }
 const PRESET_NAMES: Record<string, string> = { global_view_4g: 'Global View 4G', yellow_train: 'Yellow Train' }
@@ -348,7 +350,7 @@ function accuracy(m: Meta): string {
 }
 
 /** the page's sections, for the row of jump buttons under the headline figures */
-const JUMP: [string, string][] = [['stAlongH', 'Along the route'], ['stUseH', 'Good for'], ['stLegsH', 'Station to station'], ['stHeatH', 'Heat map'], ['stMixH', 'Which networks'], ['stQH', 'Quality'], ['stLinkH', 'Link by link'], ['stWhyH', 'Causes'], ['stSrcH', 'Sources'], ['stRangeH', 'Range'], ['stAccH', 'Accuracy']]
+const JUMP: [string, string][] = [['stAlongH', 'Along the route'], ['stUseH', 'Good for'], ['stLegsH', 'Station to station'], ['stHeatH', 'Heat map'], ['stMixH', 'Which networks'], ['stQH', 'Quality'], ['stLinkH', 'Link by link'], ['stWhyH', 'Causes'], ['stSrcH', 'Sources'], ['stRangeH', 'Range'], ['stFieldH', 'Field tests'], ['stAccH', 'Accuracy']]
 
 // ---- the page ---------------------------------------------------------------------------------------------------
 function kpi(label: string, value: string, unit: string, sub: string): string {
@@ -436,6 +438,10 @@ function render(store: Store, hooks: StatsHooks): { bins: AlongBin[]; band: Band
   <section class="st-card" aria-labelledby="stRangeH">
     <div>${h2('stRangeH', 'How much could these figures move?')}<p class="st-note">${rangeNote(m, rd.db, rd.measured)}</p></div>
     <div class="st-body" id="stRangeBody" aria-busy="${runs ? 'false' : 'true'}">${runs ? rangeBody(data, sim, runs) : '<p class="st-note st-wait">Working out the range…</p>'}</div>
+  </section>
+  <section class="st-card" aria-labelledby="stFieldH">
+    <div>${h2('stFieldH', 'Field tests: measured against the model')}<p class="st-note">Speed tests sent from phones with the field test page, on this line, next to what the model predicts for the same network, antenna and place; and where tests would help the model most.</p></div>
+    <div class="st-body" id="stFieldBody">${hooks.field.section()}</div>
   </section>
   <section class="st-card" aria-labelledby="stAccH">
     <div>${h2('stAccH', 'How accurate is the model?')}<p class="st-note">Predicted signal checked against drive measurements the model never saw.</p></div>
@@ -525,6 +531,7 @@ export function initStats(store: Store, hooks: StatsHooks) {
   }
   for (const b of buttons) b.addEventListener('click', () => set(b.dataset.view === 'stats', true))
   store.on((_, changed) => { if (changed.has('sim') || changed.has('data')) { dirty = true; if (open) schedule() } })
+  hooks.field.onChange(() => { const b = document.getElementById('stFieldBody'); if (open && b) b.innerHTML = hooks.field.section() })
 
   view.addEventListener('click', e => {
     const t = (e.target as HTMLElement).closest('button')

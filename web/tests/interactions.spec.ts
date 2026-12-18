@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { readFileSync } from 'node:fs'
+import { tableFromIPC } from 'apache-arrow'
 import path from 'node:path'
 
 test.beforeEach(async ({ page }) => {
@@ -7,6 +8,7 @@ test.beforeEach(async ({ page }) => {
   page.on('pageerror', error => errors.push(error.message))
   page.on('response', response => {
     if (response.url().endsWith('/reports/index.json')) return   // a route without evidence packs is a normal state (the Report menu says so)
+    if (response.url().includes('/api/field/points') && response.status() === 503) return   // field tests not set up (the dev server): the Field tests section says so
     if (response.url().startsWith('http://127.0.0.1:4178/') && response.status() >= 400) errors.push(`HTTP ${response.status()}: ${response.url()}`)
   })
   ;(page as any).appErrors = errors
@@ -629,4 +631,52 @@ test('a followed train shows the Wi-Fi ahead and its stops; the list is grouped,
   await page.reload()
   await expect(page.locator('#kpis .kpi')).toHaveCount(6)
   await expect(page.locator('#liveSort')).toHaveValue('delay')
+})
+
+test('field tests: measured against the model on the Statistics view, and where to test next there and on the map', async ({ page }) => {
+  // made-up tests along the test route: EE from a phone on samples 30 to 44, Vodafone from a roof antenna, one on the
+  // train's Wi-Fi, one with a rough position and one far off the line
+  const t = tableFromIPC(readFileSync(path.resolve('tests/.generated/route.arrow')))
+  const lat = t.getChild('latitude')!.toArray() as Float64Array, lon = t.getChild('longitude')!.toArray() as Float64Array
+  const row = (i: number, net: string, dev: string, mbps: number | null, acc = 12) => ['2026-12-17T14:00:00.000Z', lat[i], lon[i], acc, 2, net, dev, mbps, 45, 'ecml_kgx_edb', 0]
+  const rows = [
+    ...Array.from({ length: 15 }, (_, k) => row(30 + k, 'EE', 'handset', [3, 18, 42, 0, 9][k % 5])),
+    row(60, 'Vodafone', 'rooftop', 55), row(61, 'Vodafone', 'rooftop', 61),
+    row(70, 'Train Wi-Fi', 'train-wifi', 4), row(80, 'EE', 'handset', 12, 900),
+    ['2026-12-17T14:00:00.000Z', 40.0, -3.7, 10, 1, 'EE', 'handset', 30, 40, null, 1],
+  ]
+  let asked = ''
+  await page.route('**/api/field/points?**', route => { asked = new URL(route.request().url()).searchParams.get('country')!; return route.fulfill({ json: { country: 'GB', cols: [], runs: 2, rows, more: false } }) })
+
+  await page.locator('#viewSwitch button[data-view="stats"]').click()
+  await page.locator('.st-jump button', { hasText: 'Field tests' }).click()
+  const body = page.locator('#stFieldBody')
+  await expect(body.locator('.st-field-table tbody tr')).toHaveCount(2)
+  expect(asked).toBe('GB')
+  await expect(body).toContainText('19 tests on this line from 1 trip')          // the one far off the line is another line's
+  await expect(body).toContainText('1 with a rough position')
+  await expect(body).toContainText('1 on the train')
+  await expect(body.locator('.st-field-table tbody tr').first()).toContainText('EE')
+  await expect(body.locator('.st-field-table tbody tr').first().locator('td').first()).toHaveText('15')
+  await expect(body.locator('.st-field-table tbody tr').nth(1)).toContainText('roof antenna')
+  await expect(body.locator('circle.st-fdot')).toHaveCount(17)
+  await expect(body.locator('polyline.st-fline')).toHaveCount(2)                 // the model for each network tested
+  await expect(body.locator('h3')).toHaveText('Where to test next')
+  await expect(body.locator('.st-wrow')).toHaveCount(4)                         // one strip per mobile network
+  await expect(body.locator('rect.st-tested').first()).toBeAttached()
+
+  // the same on the map: the tests as dots and the stretches that want testing
+  await page.locator('#viewSwitch button[data-view="map"]').click()
+  await page.locator('.rail-btn[data-panel="layers"]').click()
+  await page.locator('#ly_field').check()
+  await expect.poll(() => page.evaluate(() => (window as any).__tls.field.layers(false).map((l: any) => [l.id, l.props.data.length]))).toEqual([['field-wanted', expect.any(Number)], ['field-tests', 19]])
+})
+
+test('field tests: a site without the store says so, and still lists where to test', async ({ page }) => {
+  await page.route('**/api/field/points?**', route => route.fulfill({ status: 503, json: { error: 'Field tests are not set up on this site yet.' } }))
+  await page.locator('#viewSwitch button[data-view="stats"]').click()
+  const body = page.locator('#stFieldBody')
+  await expect(body).toContainText('Field tests are not set up on this site yet. The list of stretches to test below works without them.')
+  await expect(body.locator('.st-field-table')).toHaveCount(0)
+  await expect(body.locator('.st-wrow')).toHaveCount(4)
 })

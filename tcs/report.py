@@ -116,7 +116,7 @@ LIVE_COVERAGE_MIN = 0.9       # a route's coverage counts as live when at least 
 # OpenCellID site-distance estimate
 # where a country profile uses it (the US), which is live data but not an operator prediction; in Germany the
 # Bundesnetzagentur's Mobilfunk-Monitoring.
-LIVE_PRIOR_PREFIXES = ("ofcom", "fcc_bdc", "opencellid_sites", "bnetza")
+LIVE_PRIOR_PREFIXES = ("ofcom", "fcc_bdc", "opencellid_sites", "bnetza", "arcep")
 
 
 def live_coverage_share(meta: dict) -> float:
@@ -620,6 +620,8 @@ def _coverage_row(meta: dict) -> tuple[str, str, str]:
     srcs = meta.get("coverage_sources", [])
     if "bnetza_mobilfunk" in srcs:
         what = "Networks' coverage reported to the Bundesnetzagentur (Mobilfunk-Monitoring, 2G/4G/5G per 100 m cell), graded by distance to OpenCellID sites"
+        if "arcep_roaming" in srcs:
+            what += "; in France, roaming on the French networks, their 4G coverage maps (ARCEP, Mon réseau mobile)"
     elif "fcc_bdc" in srcs:
         what = "Operators' coverage filings, FCC National Broadband Map (in-vehicle and stationary)" + (
             "; distance to OpenCellID sites for networks without them" if "opencellid_sites" in srcs else "")

@@ -31,6 +31,7 @@ simulation:
     bnetza_prior: 0.55           # the operators' own coverage returns to the regulator, as GB's Ofcom prior (+0.10 with cells)
     site_prior: 0.40             # cell-site-distance estimate alone, uncalibrated
     roaming_prior: 0.30          # abroad: the local networks' masts, roamed on (tcs/roaming.py)
+    arcep_prior: 0.45            # in France: the French networks' own 4G maps (ARCEP), roamed on; bands not yet calibrated
   presets:
     edge_rail_fleet_connect:
       fitted_networks: [telekom, vodafone, o2]   # three EDGE Rail antennas, one on each German network
