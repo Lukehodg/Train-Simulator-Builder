@@ -148,8 +148,13 @@ ends them (Salzburg, Padborg, Rzepin, Děčín, Basel). Run the script again for
 **Abroad.** Germany's outline (BKG VG250, `boundary.geojson`) marks the samples outside it. There, the
 Bundesnetzagentur's map does not apply and the German SIMs roam on the local networks, so each German network is shown
 on the local masts' site-distance estimate (OpenCellID's file for the neighbour's MCC, listed under `roaming` in the
-networks file), with lower confidence (0.30). On ICE lines every tunnel inside Germany is taken to have in-tunnel
-coverage (`das_tunnels: [home]`, after Telekom's statement that all ICE-line tunnels are covered); tunnels abroad are not.
+networks file), with lower confidence (0.30). In France the French networks' own 4G maps bound that estimate
+(ARCEP's "Mon réseau mobile", Licence Ouverte 2.0): each German network takes the best level the French networks
+publish there (very good, good, limited, none), confidence 0.45. The publish workflow's `cells` job turns the four
+maps into one 50 m grid once a quarter (`python -m tcs.sources.arcep_coverage build data/raw/shared/arcep`, about
+15 minutes and about 1 GB of downloads) and caches it for the route jobs. On ICE lines every tunnel inside Germany is taken
+to have in-tunnel coverage (`das_tunnels: [home]`, after Telekom's statement that all ICE-line tunnels are covered);
+tunnels abroad are not.
 
 The publish workflow builds German routes alongside the US ones, one job each, and keeps their bundles in the same
 release; its `cells` job refreshes OpenCellID's German and neighbouring files once before they start. A leg the track

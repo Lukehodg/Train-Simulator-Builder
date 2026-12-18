@@ -246,8 +246,12 @@ function renderSources(store: Store) {
   const bnetzaPrior = m.coverage_sources.includes('bnetza_mobilfunk')  // Germany: the networks' returns to the Bundesnetzagentur
   const sitesPrior = !fccPrior && !bnetzaPrior && m.coverage_sources.includes('opencellid_sites')   // the US fallback: an estimate, not an operator prediction
   const cellLive = m.cell_source === 'opencellid'
-  const roamText = m.coverage_sources.includes('opencellid_sites_roaming')   // a route that runs on abroad (tcs/roaming.py)
-    ? ' Abroad, past the border, the networks\' SIMs roam on the local networks: coverage there is estimated from the local masts\' OpenCellID sites, with lower confidence (0.30).' : ''
+  const franceText = m.coverage_sources.includes('arcep_roaming')   // in France: the French networks' own maps (tcs/sources/arcep_coverage.py)
+    ? ' In France, the best of the four French networks\' 4G coverage levels (very good, good, limited) from ARCEP\'s Mon réseau mobile maps (© Arcep, Licence Ouverte) sets the band, graded by the distance to the local masts; the bands are not yet calibrated against measurements in France (confidence 0.45).' : ''
+  const roamSites = m.coverage_sources.includes('opencellid_sites_roaming')
+  const roamText = roamSites || franceText   // a route that runs on abroad (tcs/roaming.py)
+    ? ' Abroad, past the border, the networks\' SIMs roam on the local networks.' + (roamSites
+      ? `${franceText ? ' Outside France, coverage' : ' Coverage there'} is estimated from the local masts' OpenCellID sites, with lower confidence (0.30).` : '') + franceText : ''
   const items = [
     ['Route geometry', geomLive && !straight.length, m.geometry_source === 'ntad' ? 'US DOT National Transportation Atlas Database line for this Amtrak service, used because the OpenStreetMap track was unavailable for this build: generalised, with no tunnel, cutting or line-speed tags (tunnels are placed from the route file, approximately).' : m.geometry_source === 'osm' ? 'OpenStreetMap rail network, routed station-to-station (ODbL). Tunnel / cutting / embankment / bridge / maxspeed tags carried per 50 m sample.'
       + (straight.length ? ` No rail path was found for ${esc(straight.map(s => s.replace('-', '–')).join(', '))}: drawn as a straight line there, without tunnels, cuttings or line speeds.` : '') : m.geometry_source === 'file' ? 'Infrastructure-manager / curated centreline file.' : 'Spline through approximate station coordinates. Run <code>tcs run</code> without <code>--offline</code> to fetch the OSM centreline.', straight.length || m.geometry_source === 'ntad' ? 'partly live' : undefined],

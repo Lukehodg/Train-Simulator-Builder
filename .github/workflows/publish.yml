@@ -157,12 +157,13 @@ jobs:
 
   # OpenCellID allows two downloads of a national file a day, so the route jobs below never download one: this job
   # brings the files they read up to date once (those older than 30 days) and hands them over in a cache of their own.
+  # It also makes the France coverage grid the German routes that run on into France read (below).
   cells:
     name: Refresh the OpenCellID national files
     needs: plan
     if: needs.plan.outputs.countries != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     permissions:
       contents: read
       actions: write           # deletes this branch's older copies once this run's are saved
@@ -205,6 +206,34 @@ jobs:
         run: |
           gh cache list --repo "$GITHUB_REPOSITORY" --key ocid- --ref "$GITHUB_REF" --limit 100 --json id,key -q '.[] | select(.key != env.KEEP) | .id' |
             while read -r id; do gh cache delete "$id" --repo "$GITHUB_REPOSITORY" || true; done
+      # France: ARCEP's 4G coverage maps of the four French networks (Licence Ouverte), for the German routes that run on
+      # into France (tcs/sources/arcep_coverage.py). About 1 GB of downloads made into a 50 MB grid of France once per
+      # quarterly edition, kept in a cache of its own; a cache unused for 7 days goes, so older editions clear themselves.
+      - name: Find ARCEP's latest edition of the French coverage maps
+        id: arcep
+        if: contains(needs.plan.outputs.countries, 'DE')
+        continue-on-error: true    # the routes then use the grid they have, or the roaming estimate in France
+        run: echo "edition=$(python -m tcs.sources.arcep_coverage edition)" >> "$GITHUB_OUTPUT"
+      - name: Restore the France coverage grid
+        id: arcep_cache
+        if: steps.arcep.outputs.edition != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw/shared/arcep
+          key: arcep-fr-${{ steps.arcep.outputs.edition }}
+      - name: Make the France coverage grid from ARCEP's maps (once per edition)
+        id: arcep_build
+        if: steps.arcep.outputs.edition != '' && steps.arcep_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          command -v 7z >/dev/null || pip install py7zr
+          python -m tcs.sources.arcep_coverage build data/raw/shared/arcep
+      - name: Hand the grid to the route jobs
+        if: steps.arcep_build.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: data/raw/shared/arcep
+          key: arcep-fr-${{ steps.arcep.outputs.edition }}
 
   # Every route outside Great Britain: the US and Germany (the job keeps the name it had before Germany joined)
   us:
@@ -254,6 +283,12 @@ jobs:
           restore-keys: |
             ocid-${{ github.run_id }}-
             ocid-
+      - name: Restore the France coverage grid (German routes that run on into France)
+        uses: actions/cache/restore@v4
+        with:
+          path: data/raw/shared/arcep
+          key: arcep-fr-${{ github.run_id }}
+          restore-keys: arcep-fr-
       - name: Build the route from the live feeds
         env:
           OPENCELLID_TOKEN: ${{ secrets.OPENCELLID_TOKEN }}

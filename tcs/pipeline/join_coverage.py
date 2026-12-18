@@ -3,7 +3,8 @@
 GB: Ofcom API -> Connected Nations -> synthetic. Countries whose profile sets `coverage_prior: opencellid_sites` (the
 US, DE): the operators' FCC National Broadband Map filings (US, sources/fcc_bdc.py, with FCC_BDC_USERNAME /
 FCC_BDC_TOKEN), or the Bundesnetzagentur's Mobilfunk-Monitoring bounding the site estimate (DE, sources/bnetza_coverage.py)
--> distance to each network's OpenCellID sites (sources/cell_prior.py) -> synthetic."""
+-> distance to each network's OpenCellID sites (sources/cell_prior.py) -> synthetic. Abroad, the networks roam on the
+local masts (tcs/roaming.py); in France, ARCEP's maps of the French networks bound that (sources/arcep_coverage.py)."""
 from __future__ import annotations
 
 import numpy as np
@@ -11,7 +12,7 @@ import pandas as pd
 
 from .. import roaming
 from ..config import Settings
-from ..sources import bnetza_coverage, cell_prior, fcc_bdc, synthetic
+from ..sources import arcep_coverage, bnetza_coverage, cell_prior, fcc_bdc, synthetic
 from ..sources.base import SourceUnavailable, console
 from ..sources.ofcom_coverage import corridor_postcodes, fetch_connected_nations, fetch_ofcom_api
 from .sample_route import RouteBundle, urban_from_point_density
@@ -118,6 +119,17 @@ def _site_prior(settings: Settings, bundle: RouteBundle, cells: pd.DataFrame | N
                         f"{len(settings.operators)} networks")
         except SourceUnavailable as exc:
             console.log(f"[yellow]BNetzA Mobilfunk-Monitoring: {exc}")
+    away = roaming.abroad_of(samples)
+    if settings.networks.get("arcep") and away.any() and prior is not None and len(prior):
+        # In France: the French networks' own 4G maps (ARCEP) set the band of the roaming estimate there, sample by sample.
+        try:
+            fr = arcep_coverage.arcep_prior(settings, samples[away], settings.paths()["raw"],
+                                            site=prior[prior["source"] == roaming.ROAMING_SOURCE])
+            done = set(fr["sample_id"])
+            keep = prior[~(prior["sample_id"].isin(done) & (prior["source"] == roaming.ROAMING_SOURCE))]
+            prior = pd.concat([fr, keep], ignore_index=True)
+        except SourceUnavailable as exc:
+            console.log(f"[yellow]ARCEP (France): {exc}")
     if prior is None or prior.empty:
         console.log("[yellow]coverage prior: synthetic stand-in (flagged, confidence capped)")
         prior = synthetic.synthetic_prior(samples, settings.operators)

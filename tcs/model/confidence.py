@@ -29,6 +29,9 @@ def cellular_confidence(settings: Settings, obs: pd.DataFrame, measured_sample_i
         # Abroad, roaming on the local masts (tcs/roaming.py): the same estimate, further from anything the network reports.
         abroad = (obs["_prior_source"].astype(str) == "opencellid_sites_roaming").values
         conf = np.where(abroad, c.get("roaming_prior", c["site_prior"] - 0.10), conf)
+    if c.get("arcep_prior") is not None:       # in France: the French networks' own 4G maps (ARCEP), roamed on
+        fr = (obs["_prior_source"].astype(str) == "arcep_roaming").values
+        conf = np.where(fr, c["arcep_prior"], conf)
     conf = np.where(~obs["_has_prior"].values, 0.15, conf)
     calibration_mask = obs["_calibrated"].to_numpy(dtype=bool) if "_calibrated" in obs else np.zeros(len(obs), dtype=bool)
     conf = np.where(ofcom & calibration_mask, conf + c["calibrated_bonus"], conf)
