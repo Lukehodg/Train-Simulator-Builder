@@ -50,6 +50,17 @@ export interface Row {
   secs: number
   conn?: string             // the phone's own view of its connection, where the browser says (Android: wifi, cellular)
   err?: Fail
+  isp?: number              // the network (AS number) the test's requests left through (/api/field/info; isp.ts)
+  ispName?: string          // its name, as Cloudflare reports it
+}
+/** the train the run was on, from the live feed (detect.ts) or the line alone when no feed says which train */
+export interface TrainPick {
+  route?: string            // the simulator's route id the phone was on
+  service?: string          // the live feed's id for the train ('gb-nr:P12345:2026-12-17', 'us-amtrak:…')
+  headcode?: string         // '1A23', 'Texas Eagle 21'
+  operator?: string
+  origin?: string
+  destination?: string
 }
 export interface Run {
   id: string
@@ -58,6 +69,8 @@ export interface Run {
   country: Country
   mode: Mode
   network: string           // WIFI_NETWORK for the train's Wi-Fi
+  train?: TrainPick
+  sent?: { at: string; tests: number }   // sent to the simulator's store (/api/field/runs), and how many tests then
   service?: string          // the person's own note: train, coach
   every: number
   capMb: number
@@ -189,7 +202,9 @@ export function summary(run: Pick<Run, 'rows'>): Summary {
 /** the most data a run of these settings can use in an hour (MB), if every test reads its whole cap */
 export const mbPerHour = (every: number, capMb: number) => Math.round(3600 / every * capMb)
 
-export const CSV_HEADER = 'timestamp,latitude,longitude,gps_accuracy_m,gps_age_s,speed_kmh,network,measured_with,download_mbps,latency_ms,test_bytes,test_seconds,connection_type,error,service'
+// Column names stay clear of the words tcs's generic reader looks for (carrier, train, device, ...), so the new ones
+// can't be mistaken for the network or the measuring device: isp_*, headcode, service_id, route_id.
+export const CSV_HEADER = 'timestamp,latitude,longitude,gps_accuracy_m,gps_age_s,speed_kmh,network,measured_with,download_mbps,latency_ms,test_bytes,test_seconds,connection_type,error,service,isp_asn,isp_name,headcode,service_id,route_id'
 
 const num = (x: number | null | undefined, d: number) => (x == null || !Number.isFinite(x) ? '' : String(round(x, d)))
 /** a text field: quoted where it has to be, and never read as a formula by a spreadsheet */
@@ -206,6 +221,7 @@ export function toCsv(run: Run): string {
     r.t, num(r.lat, 6), num(r.lon, 6), num(r.acc, 0), num(r.age, 1), num(r.kmh, 1),
     csvText(run.network), device, num(r.mbps, 2), num(r.ms, 0), String(r.bytes), num(r.secs, 3),
     csvText(r.conn), csvText(r.err), csvText(run.service),
+    r.isp != null ? String(r.isp) : '', csvText(r.ispName), csvText(run.train?.headcode), csvText(run.train?.service), csvText(run.train?.route),
   ].join(','))
   return [CSV_HEADER, ...lines].join('\n') + '\n'
 }

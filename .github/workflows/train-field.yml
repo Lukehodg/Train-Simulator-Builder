@@ -1,0 +1,145 @@
+name: train on field tests
+
+# Weekly: train the model on the field tests sent from phones. field.html sends each run (and any Android app log) to
+# the site's Worker, which keeps it in the FIELD Workers KV store (web/src/field/server.ts; the publish workflow makes
+# the store). This collects everything in the store, leaves out tests that can't train the model (no position, a rough
+# one, the phone on Wi-Fi, a connection through another network: tcs/field_store.py), fits each country's networks to
+# the rest with `tcs train` (which adopts a change only where it predicts held-out tests better than the model does
+# now), and opens a pull request with the new calibration. Merged, the next publish rebuilds the routes with it.
+#
+# The repository is public: the tests stay in the store and on this run's disk, never in git, an artifact or a log.
+# The pull request and the run's summary carry counts and fitted numbers only.
+#
+# Needs: the CLOUDFLARE_API_TOKEN secret with Account > Workers KV Storage > Edit (docs/hosting.md), and each route's
+# model data, kept as artifacts by the publish workflow (route-data: GB, 35 days; route-data-<route>: US and German
+# routes, 90 days from when each was last built).
+
+on:
+  schedule:
+    - cron: "41 4 * * 1"          # Mondays, 04:41 UTC
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Fit and report only: open no pull request"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write                 # pushes the field-training branch
+  pull-requests: write            # opens or updates its pull request
+  actions: read                   # downloads the route-data artifacts
+
+concurrency:
+  group: train-field
+  cancel-in-progress: false
+
+jobs:
+  train:
+    name: Train on field tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e .
+
+      - name: Collect the field tests sent from phones
+        id: pull
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if ! python -m tcs.field_store pull "$RUNNER_TEMP/field"; then
+            echo "## Field tests" >> "$GITHUB_STEP_SUMMARY"
+            echo "The field-test store couldn't be read (see the warning above); nothing to train on." >> "$GITHUB_STEP_SUMMARY"
+            echo "any=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "any=true" >> "$GITHUB_OUTPUT"
+
+      - name: Check them and group them by country and device
+        id: plan
+        if: steps.pull.outputs.any == 'true'
+        shell: python
+        run: |
+          import json, os
+          from pathlib import Path
+          from tcs import field_store as fs
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          plan = fs.prepare(tmp / "field", tmp / "train")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("## Field tests\n\n" + fs.summary(plan))
+          # one tcs train a country: the group with the most usable tests (a country's capacity curves are fitted for
+          # one device at a time; a second device's group waits for a week it has more)
+          best = {}
+          for g in plan["groups"]:
+              if g["files"] and (g["country"] not in best or (g["tests"] + 1000 * g["logs"]) > (best[g["country"]]["tests"] + 1000 * best[g["country"]]["logs"])):
+                  best[g["country"]] = g
+          (tmp / "train" / "jobs.json").write_text(json.dumps(list(best.values())))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"countries={' '.join(sorted(best))}\n")
+
+      - name: Fetch each route's model data
+        if: steps.plan.outputs.countries != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -m tcs.field_store route-data ${{ steps.plan.outputs.countries }}
+
+      - name: Train
+        if: steps.plan.outputs.countries != ''
+        shell: python
+        run: |
+          import json, os, subprocess
+          from pathlib import Path
+          from tcs import field_store as fs
+          tmp = Path(os.environ["RUNNER_TEMP"])
+          out = []
+          for g in json.loads((tmp / "train" / "jobs.json").read_text()):
+              cmd = ["tcs", "train", *g["files"], "--country", g["country"], "--device", g["device"], "--format", "auto"]
+              # the output names routes and periods: kept off the public log, summarised below
+              got = subprocess.run(cmd, capture_output=True, text=True, env={**os.environ, "COLUMNS": "160"})
+              tables = fs.report(got.stdout + got.stderr)
+              head = f"### {g['country']} · {g['device']} · {g['tests']:,} tests, {g['logs']} app log(s)"
+              out.append(head + "\n\n" + (f"```\n{tables}\n```" if tables.strip() else "No route has these tests on it, or the store holds too few yet."))
+              print(head, "->", "ok" if got.returncode == 0 else f"exit {got.returncode}")
+              if got.returncode not in (0, 1):        # 1: no route has these tests on it; anything else is a fault
+                  print("\n".join(got.stderr.strip().splitlines()[-15:]))
+          text = "\n\n".join(out) + "\n"
+          (tmp / "train" / "report.md").write_text(text, encoding="utf-8")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
+              f.write("\n## Training\n\n" + text)
+
+      - name: Open a pull request with the new calibration
+        if: steps.plan.outputs.countries != '' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=$(git status --porcelain -- config/calibration.yaml 'config/countries/*/calibration.yaml' | awk '{print $2}')
+          if [ -z "$files" ]; then
+            echo "No calibration changed: nothing adopted this week." | tee -a "$GITHUB_STEP_SUMMARY"; exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C field-training
+          git add $files
+          git commit -q -m "Calibrate the model on field tests sent from phones"
+          # field-training belongs to this workflow: each week's training replaces the last one's
+          git push -f origin field-training
+          {
+            echo "The weekly training on field tests sent from phones (\`train-field.yml\`) changed the calibration."
+            echo "Each change was adopted only where it predicts held-out tests better than the model does now."
+            echo "Merge, then publish, to rebuild the routes with it."
+            echo
+            cat "$RUNNER_TEMP/train/report.md"
+            echo
+            echo "Run: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          } > "$RUNNER_TEMP/body.md"
+          pr=$(gh pr list --head field-training --state open --json number -q '.[0].number')
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body-file "$RUNNER_TEMP/body.md"
+          elif ! gh pr create --base main --head field-training --title "Calibrate the model on field tests" --body-file "$RUNNER_TEMP/body.md"; then
+            echo "::warning::Pushed field-training but couldn't open a pull request (Settings > Actions > General: allow GitHub Actions to create pull requests). Open it by hand: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...field-training"
+          fi

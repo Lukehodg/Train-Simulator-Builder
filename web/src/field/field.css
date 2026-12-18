@@ -120,6 +120,36 @@ details.fcard > summary .fcard-h { flex: 1; }
 .frun-act button[data-armed] { border-color: var(--danger); background: var(--danger-soft); }
 .fempty { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
 
+/* ---- your train */
+.ftrain-main { margin: 10px 0 0; font-size: 16px; overflow-wrap: anywhere; }
+.ftrain-main b { font-weight: 600; }
+.ftrain .fnote { margin-top: 4px; }
+.ftrain .fnote:empty { display: none; }
+.ftrain-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.ftrain-act:empty { display: none; }
+.ftrain-act button, .fsend { min-height: 44px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: var(--r-ctl); background: var(--surface-2); font-weight: 600; }
+.ftrain-act button[data-main], .fsend { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.ftrain-act button:disabled, .fsend:disabled { opacity: .5; }
+.fvia { margin: 10px 0 0; font-size: 14px; color: var(--muted); }
+.fvia b { color: var(--ink); font-weight: 600; }
+.fseen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--muted); }
+.flink { min-height: 36px; padding: 0 10px; border: 1px solid var(--accent-line); border-radius: var(--r-ctl); background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 14px; }
+.fcheck { display: flex; gap: 12px; align-items: flex-start; min-height: 44px; font-size: 15px; cursor: pointer; }
+.fcheck input { flex: none; width: 22px; height: 22px; margin: 1px 0 0; accent-color: var(--accent); }
+.frun-sent { color: var(--muted); font-size: 13px; align-self: center; }
+.frun-act button[data-act="send"] { border-color: var(--accent); color: var(--accent); }
+
+/* ---- Android log */
+.flog > .fnote { margin-top: 8px; }
+.flog .frow { margin-top: 14px; }
+.flog .fopt-r span { padding: 0 6px; }
+.ffile { position: relative; display: flex; align-items: center; min-height: 48px; margin-top: 12px; padding: 0 14px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-ctl); background: var(--surface-2); font-weight: 500; overflow-wrap: anywhere; cursor: pointer; }
+.ffile input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.ffile:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.flog #logState { margin-top: 8px; }
+.flog #logState:empty { display: none; }
+.flog .fsend { margin-top: 12px; width: 100%; }
+
 .fhow ul { margin: 12px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
 
 /* ---- actions, at the thumb */

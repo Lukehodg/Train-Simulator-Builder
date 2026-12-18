@@ -27,7 +27,9 @@ dashboard wording from time to time, so a label may differ slightly from what is
    for step 4.
 3. **API token:** **Manage Account** → **Account API Tokens** → **Create Token** → **Custom token**.
    - Token name: `Train Link Simulator publish`
-   - Permissions: **Account** → **Workers Scripts** → **Edit** (that is all the monthly publish needs)
+   - Permissions: **Account** → **Workers Scripts** → **Edit** (all the monthly publish needs), and **Account** →
+     **Workers KV Storage** → **Edit** for the store phones send field tests to ("Field tests from a phone" below; a
+     token without it still publishes, without the store)
    - Copy the token when it is shown; it is shown only once. Keep it for step 4 and do not paste it anywhere else.
 
 ## 2. Create the site with a placeholder to get its address
@@ -116,6 +118,35 @@ files, `field/blob.bin` (16 MB, made at build time) and `field/ping.txt`, are pl
 Worker nothing; Cloudflare serves them from its nearest location. They sit behind the same Access rule: if a phone's
 sign-in runs out mid-run, the page says so and records those tests as no result, not as outages. The packaged zip
 (`tcs package`) leaves the 16 MB file out.
+
+The Worker answers three more routes for it (`web/src/field/server.ts`):
+
+- `GET /api/field/info`: which network the request came through (the AS number and name Cloudflare sees; never the
+  address), so the page can say "Connected through EE" and flag tests that went through another network or the
+  train's Wi-Fi.
+- `POST /api/field/runs` and `POST /api/field/files`: a finished run, and a CSV log from an Android app, sent to the
+  simulator. They go into a Workers KV namespace, `train-link-simulator-field`, bound to the Worker as `FIELD`. The
+  publish workflow makes it and binds it (`tcs/field_store.py`) when the API token has **Workers KV Storage → Edit**
+  (step 1); without that it warns, publishes without it, and the page says sending isn't set up. The free plan's
+  KV allowance (1 GB, 1,000 writes a day) is far more than runs need: one write a run or log.
+
+**Training on what is sent** (`.github/workflows/train-field.yml`, Mondays 04:41 UTC, or by hand from the Actions
+tab): collects everything in the store, leaves out tests that can't train the model (no position or a rough one,
+the phone on Wi-Fi, a connection through another network or the train's Wi-Fi, runs with under 10 usable tests),
+runs `tcs train` for each country, and opens a pull request, `field-training`, with the calibration it adopted.
+Merge it, then publish, to rebuild the routes with it. It needs:
+
+- the same `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets, with the KV permission;
+- each route's model data, which the publish workflow keeps as artifacts: `route-data` (GB, 35 days) and
+  `route-data-<route>` (US and German routes, 90 days from their last build). A route with none is skipped;
+- **Settings → Actions → General → Allow GitHub Actions to create and approve pull requests** to open the pull request
+  itself. Without it the workflow pushes the `field-training` branch and its summary links to open one by hand.
+  Pull requests opened by the workflow don't start the `checks` workflow (GitHub doesn't, for its own token): run it
+  from the Actions tab on `field-training` before merging.
+
+The repository is public, so the runs and logs never come to it: they stay in the store and on the training run's
+disk. The pull request and the run's summary give counts and fitted numbers only. The calibration file it changes
+names the routes and the period the tests span, as every calibration file does.
 
 ## Running it from then on
 

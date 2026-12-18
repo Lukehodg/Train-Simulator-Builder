@@ -91,7 +91,18 @@ the foot of the viewer's Live trains panel), say what is being measured, and pre
 - times the round trip to the site (the median of three small requests),
 - downloads part of a 16 MB file from the site, for at most 6 seconds or the chosen cap (2, 8 or 16 MB), whichever
   comes first, and takes the speed over the time spent reading, so a link that stalls part-way counts as slow,
-- notes the phone's position, its accuracy and the train's speed.
+- notes the phone's position, its accuracy and the train's speed,
+- asks the site which network the connection went through (the AS number Cloudflare sees: EE is AS12576, Vodafone
+  AS25135, and so on; `web/src/field/isp.ts`), so a test that went through another network, or through the train's
+  Wi-Fi (Icomera, Nomad Digital) or Starlink, is flagged on the page and left out of training.
+
+**Which train.** The page places the phone on the simulator's lines (`field/lines-<country>.json`, each built route's
+track cut down to within 150 m at build time) and asks the live train feed the map uses for the trains near it:
+Realtime Trains times for the stations either side (GB) or Amtraker's GPS positions (US). The train nearest the phone
+going the same way is offered ("Looks like 1P23 Manchester Airport → Newcastle"); the person says yes or "not this
+one". It runs by itself during a run, and from "Find my train" before one. With no live feed (Germany, or a site
+without the Realtime Trains token) only the line is found. The run records the route id, and the train's headcode
+and feed id when someone said yes to it (`web/src/field/detect.ts`).
 
 A test that gets nothing back is an outage (0 Mbps, as `tcs train` reads anything under 0.5). One that reaches the
 site but gets something other than the file (signed out of Cloudflare Access, the file missing) has no speed at all and
@@ -99,8 +110,11 @@ is not counted. Runs are kept in the phone's browser until deleted, and each exp
 `field-test-<date>-<network>-<device>.csv`:
 
 ```
-timestamp,latitude,longitude,gps_accuracy_m,gps_age_s,speed_kmh,network,measured_with,download_mbps,latency_ms,test_bytes,test_seconds,connection_type,error,service
+timestamp,latitude,longitude,gps_accuracy_m,gps_age_s,speed_kmh,network,measured_with,download_mbps,latency_ms,test_bytes,test_seconds,connection_type,error,service,isp_asn,isp_name,headcode,service_id,route_id
 ```
+
+The last five are notes (the network the connection went through, and the train); their names keep clear of the
+words `tcs train`'s reader looks for, so none is mistaken for the network or the device.
 
 `tcs train` reads it with no `--columns` file: the time, position, network (spelt as the networks files spell it) and
 download speed are what it uses. A browser can't see signal strength or the radio, so these files train the
@@ -117,12 +131,26 @@ A run on the train's Wi-Fi (`...-train-wifi-train-wifi.csv`, network "Train Wi-F
 from the whole onboard system, not one network, so `tcs train` leaves those rows out; they are for checking the
 passenger Wi-Fi estimate. Many trains limit Wi-Fi data per passenger, so the page suggests 2 MB a test there.
 
+**Sending to the simulator.** Where the site has its store (docs/hosting.md, "Field tests from a phone"), each run
+sends itself when it stops (or with its Send button), and a CSV log from an Android app can be sent from the page's
+"Add an Android app log" card. The weekly training workflow trains on everything sent, with these checks first
+(`tcs/field_store.py`): a position no worse than ±100 m and no older than 30 s, a result that says something about
+the link, the phone not on Wi-Fi, the connection through the network picked (by its AS number), and at least 10 such
+tests in the run. A log sent twice counts once. It adopts a change only where `tcs train` finds it predicts
+held-out tests better.
+
+**Signal strength needs an app.** A web page, installed or not, can't read the phone's signal (RSRP), cell, radio
+or Wi-Fi scans: browsers expose none of them. Android apps can, for example Network Survey (open source) or
+G-NetTrack: record the journey in one, export the log as CSV, and send it from the page (or train on it directly
+with `tcs train <log>.csv --device handset`). These logs train the signal stage, which speed tests can't. iPhones
+don't let any app read signal strength.
+
 What the page can't do: run with the screen locked or the page in the background (phones pause it; it asks for the
-screen to stay on where the browser allows, and says how long it missed), or tell which network a phone is on (the
-person picks it; on Android it warns when the phone is on Wi-Fi while measuring mobile data, and the other way round).
+screen to stay on where the browser allows, and says how long it missed), or see the radio or the cell (above).
 The raw files stay out of the repository, as for every other measurement set: only what `tcs train` fits is kept.
-`tests/test_field_csv.py` reads a file in this layout through the same reader, and `web/tests/field.spec.ts` runs the
-page on an emulated phone.
+`tests/test_field_csv.py` reads a file in this layout through the same reader, `tests/test_field_store.py` checks the
+training workflow's filters, `web/tests/field-detect.test.mjs` the network table, the store and the train matching,
+and `web/tests/field.spec.ts` runs the page on an emulated phone.
 
 ## National calibration (`tcs calibrate-national`)
 

@@ -36,8 +36,16 @@
       <div><dt>Speed</dt><dd id="nowKmh">—</dd></div>
       <div><dt>Measuring</dt><dd id="nowWhat">—</dd></div>
     </dl>
+    <p class="fvia" id="nowVia" hidden></p>
     <p class="fwarn" id="warn" role="status" hidden></p>
     <p class="fhint" id="nowHint">Pick what you're measuring below, then press Start. Each test downloads part of a file from this site and notes where you are.</p>
+  </section>
+
+  <section class="fcard ftrain" id="trainCard" aria-labelledby="trainH">
+    <div class="fcard-h"><h2 id="trainH">Your train</h2><span class="fcard-aside" id="trainAside"></span></div>
+    <p class="ftrain-main" id="trainMain" aria-live="polite">Not known yet.</p>
+    <p class="fnote" id="trainNote"></p>
+    <div class="ftrain-act" id="trainAct"></div>
   </section>
 
   <section class="fcard" id="recentCard" aria-labelledby="recentH" hidden>
@@ -71,6 +79,7 @@
       <div class="frow" id="networkRow">
         <span class="flabel" id="networkL">Network</span>
         <div class="fseg" id="network" role="radiogroup" aria-labelledby="networkL"></div>
+        <div class="fseen" id="netSeen" hidden><span id="netSeenText"></span><button type="button" class="flink" id="btnUseNet" hidden></button></div>
       </div>
       <label class="frow">
         <span class="flabel">Train or coach <span class="fopt">(optional)</span></span>
@@ -85,6 +94,10 @@
         <div class="fseg" id="cap" role="radiogroup" aria-labelledby="capL"></div>
         <p class="fnote" id="capNote"></p>
       </div>
+      <label class="fcheck" id="autoSendRow" hidden>
+        <input type="checkbox" id="autoSend">
+        <span>Send each run to the simulator when it stops <span class="fopt">(it trains on them; you can still delete your copy)</span></span>
+      </label>
     </fieldset>
   </details>
 
@@ -92,6 +105,18 @@
     <div class="fcard-h"><h2 id="runsH">Saved runs</h2><span class="fcard-aside">on this phone only</span></div>
     <ul class="fruns" id="runs"></ul>
     <p class="fempty" id="runsEmpty">None yet. Runs are kept on this phone until you delete them. Export one to send it on.</p>
+  </section>
+
+  <section class="fcard flog" id="logCard" aria-labelledby="logH">
+    <div class="fcard-h"><h2 id="logH">Add an Android app log</h2></div>
+    <p class="fnote">A web page can't read your phone's signal strength, cell or radio. Android apps such as Network Survey or G&#8209;NetTrack can. Record your journey in one, export the log as CSV, then send it here: it trains the simulator's signal model.</p>
+    <div class="frow">
+      <span class="flabel" id="logAppL">App</span>
+      <div class="fseg" id="logApp" role="radiogroup" aria-labelledby="logAppL"></div>
+    </div>
+    <label class="ffile"><input type="file" id="logFile" accept=".csv,.txt,text/csv,text/plain"><span id="logFileName">Choose a CSV file</span></label>
+    <p class="fnote" id="logState" role="status"></p>
+    <button type="button" class="fsend" id="btnLog" disabled>Send the log</button>
   </section>
 
   <details class="fcard fhow">
@@ -102,7 +127,8 @@
       <li><b>Keep this page open</b> with the screen on. Phones pause pages in the background or when the screen locks, and the run stops measuring until you come back.</li>
       <li><b>Allow location</b> when asked: a test without a position can't be placed on the line.</li>
       <li>A window seat in the middle of a coach gives the steadiest readings.</li>
-      <li>To calibrate the simulator, export the run and send the file to whoever runs it. They train on it with <code>tcs train &lt;file&gt; --device handset</code> (or <code>rooftop</code> for a test router). Train Wi-Fi runs check the passenger Wi-Fi estimate rather than a network.</li>
+      <li><b>Your train</b> is found from where you are and the live train times (UK and USA). Say yes to the right one, and the run is filed under that train and line.</li>
+      <li>To calibrate the simulator, send the run (or let it send itself when it stops). Each week the simulator trains on what has been sent, and only adopts a change that predicts held-out tests better. Without sending, export the run and train on it with <code>tcs train &lt;file&gt; --device handset</code> (or <code>rooftop</code> for a test router). Train Wi-Fi runs check the passenger Wi-Fi estimate rather than a network.</li>
     </ul>
   </details>
 </main>

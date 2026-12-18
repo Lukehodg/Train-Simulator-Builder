@@ -212,8 +212,11 @@ scenario controls (link policy, vehicle profile, weather) that re-run the link m
 browser (`web/src/sim/model.ts` mirrors `tcs/model/*` and is parity-checked against the Python output at load).
 
 **Field test** (`web/field.html`, linked from the Live trains panel): a page laid out for a phone on a train. Every 15,
-30 or 60 seconds it times a download from the site and the latency to it, with the phone's position; runs stay on the
-phone and export as a CSV that `tcs train` reads as it is (`docs/validation.md`, "Field tests from a phone").
+30 or 60 seconds it times a download from the site and the latency to it, with the phone's position and the network
+the connection went through. It finds the train from the position and the live train times (UK and USA). Runs stay on
+the phone, export as a CSV that `tcs train` reads as it is, and can be sent to the site, along with Android app logs
+(Network Survey, G-NetTrack) that carry signal strength. A weekly workflow (`train-field.yml`) trains the model on what
+was sent and opens a pull request with the calibration (`docs/validation.md`, "Field tests from a phone").
 
 ## Checks
 

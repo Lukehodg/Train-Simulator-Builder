@@ -70,9 +70,9 @@ test('speed bands follow the viewer: 10+ good, 3+ usable, under 0.5 no data', ()
 
 const run = {
   id: 'r1', started: '2026-12-17T14:05:09.000Z', country: 'GB', mode: 'phone', network: 'Vodafone', service: '=1A23, coach "C"',
-  every: 30, capMb: 8,
+  every: 30, capMb: 8, train: { route: 'tpe_man_ncl', service: 'gb-nr:P12345:2026-12-17', headcode: '1P23', operator: 'TransPennine Express' },
   rows: [
-    { t: '2026-12-17T14:05:10.000Z', lat: 53.79551, lon: -1.549103, acc: 8.4, age: 1.24, kmh: 152.33, mbps: 23.456, ms: 41.2, bytes: 8_000_000, secs: 2.7281, conn: 'cellular' },
+    { t: '2026-12-17T14:05:10.000Z', lat: 53.79551, lon: -1.549103, acc: 8.4, age: 1.24, kmh: 152.33, mbps: 23.456, ms: 41.2, bytes: 8_000_000, secs: 2.7281, conn: 'cellular', isp: 25135, ispName: 'Vodafone Limited' },
     { t: '2026-12-17T14:05:40.000Z', lat: 53.80451, lon: -1.539103, acc: 12, age: 0.5, mbps: 0, ms: null, bytes: 0, secs: 10.001, err: 'no connection' },
     { t: '2026-12-17T14:06:10.000Z', mbps: null, ms: null, bytes: 0, secs: 0, err: 'signed out' },
     { t: '2026-12-17T14:06:40.000Z', lat: 53.81351, lon: -1.529103, acc: 900, mbps: 4.1, ms: 60, bytes: 1_500_000, secs: 2.9 },
@@ -80,7 +80,7 @@ const run = {
 }
 
 // tests/test_field_csv.py reads a file with this header through `tcs train`'s reader: keep the two the same
-const HEADER = 'timestamp,latitude,longitude,gps_accuracy_m,gps_age_s,speed_kmh,network,measured_with,download_mbps,latency_ms,test_bytes,test_seconds,connection_type,error,service'
+const HEADER = 'timestamp,latitude,longitude,gps_accuracy_m,gps_age_s,speed_kmh,network,measured_with,download_mbps,latency_ms,test_bytes,test_seconds,connection_type,error,service,isp_asn,isp_name,headcode,service_id,route_id'
 
 test('the CSV: the columns tcs train reads, numbers rounded, notes that no spreadsheet runs', () => {
   const csv = m.toCsv(run)
@@ -88,8 +88,8 @@ test('the CSV: the columns tcs train reads, numbers rounded, notes that no sprea
   assert.equal(lines[0], HEADER)
   assert.equal(lines[0], m.CSV_HEADER)
   assert.equal(lines.length, 5)
-  assert.equal(lines[1], `2026-12-17T14:05:10.000Z,53.79551,-1.549103,8,1.2,152.3,Vodafone,handset,23.46,41,8000000,2.728,cellular,,"'=1A23, coach ""C"""`)
-  assert.equal(lines[2], `2026-12-17T14:05:40.000Z,53.80451,-1.539103,12,0.5,,Vodafone,handset,0,,0,10.001,,no connection,"'=1A23, coach ""C"""`)
+  assert.equal(lines[1], `2026-12-17T14:05:10.000Z,53.79551,-1.549103,8,1.2,152.3,Vodafone,handset,23.46,41,8000000,2.728,cellular,,"'=1A23, coach ""C""",25135,Vodafone Limited,1P23,gb-nr:P12345:2026-12-17,tpe_man_ncl`)
+  assert.equal(lines[2], `2026-12-17T14:05:40.000Z,53.80451,-1.539103,12,0.5,,Vodafone,handset,0,,0,10.001,,no connection,"'=1A23, coach ""C""",,,1P23,gb-nr:P12345:2026-12-17,tpe_man_ncl`)
   assert.match(lines[3], /^2026-12-17T14:06:10.000Z,,,,,,Vodafone,handset,,,0,0,,signed out,/)
   const wifi = m.toCsv({ ...run, mode: 'wifi', network: m.WIFI_NETWORK, service: undefined })
   assert.match(wifi.split('\n')[1], /,Train Wi-Fi,train-wifi,23.46,/)
