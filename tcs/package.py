@@ -106,6 +106,8 @@ def package(out_dir: Path | None = None, include_reports: bool = True, zip_it: b
     (stage / "site").mkdir(parents=True)
     console.log(f"staging -> {stage}")
     shutil.copytree(dist, stage / "site", dirs_exist_ok=True)
+    # the field test's 16 MB download file measures a link to the hosted site; a copy on a laptop measures nothing
+    (stage / "site" / "field" / "blob.bin").unlink(missing_ok=True)
 
     index = stage / "site" / "data" / "index.json"
     routes = []

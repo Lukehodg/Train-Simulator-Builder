@@ -467,6 +467,7 @@ test('live trains: without a Realtime Trains token the panel says what is needed
   await page.locator('.rail-btn[data-panel="live"]').click()
   await expect(page.locator('#liveStatus')).toContainText('Realtime Trains API token')
   await expect(page.locator('#liveList li')).toHaveCount(0)
+  await expect(page.locator('a.live-field')).toHaveAttribute('href', './field.html')   // on a train: measure it instead
 })
 
 test('live trains are listed with the connection where they are, and one can be followed', async ({ page }) => {

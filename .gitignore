@@ -27,3 +27,4 @@ aa/**/*.zip
 aa/**/*.csv
 aa/**/*.xlsx
 .wrangler/
+wrangler.deploy.json
